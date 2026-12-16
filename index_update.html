@@ -1,0 +1,2033 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CPX 가상 환자 연습</title>
+<meta name="claude:search" content="CPX(진료수행시험) 연습용 가상 환자 페이지. 고혈압, 팔에 힘이 없어요, 콜레스테롤이 높아요, 콧물, 설사, 배뇨통, 손 떨림, 피부 발진, 기분이 우울해요 같은 주호소 증례를 골라 모의환자에게 자유롭게 말하거나 입력해 병력청취를 하고, 인체 그림의 부위를 눌러 신경학적 진찰과 피부 진찰을 포함한 신체진찰을 하면 필요한 소견은 소견 카드로 받고, 환자교육까지 마치면 체크리스트로 채점해 준다. 일시정지와 말하는 시간만 재는 타이머가 있다. 표준화 환자 시뮬레이터, 의대 실기시험 연습 도구.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+:root{ /* 진료실 톤: 차분한 청록 + 환자 말풍선만 따뜻한 색. 한 열, 아래 입력창 고정 */
+  --bg:#edf2f2; --surface:#ffffff; --ink:#14272e; --muted:#5c7178; --line:#d3dedf;
+  --accent:#0f6e6a; --accent-ink:#ffffff; --warm:#fdebdc; --warm-ink:#4a2c14;
+  --good:#1c7c47; --miss:#b2452f; --flag:#fff3c9; --flag-ink:#5a4300;
+  --font:"IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
+  --bg:#0e181b; --surface:#16252a; --ink:#e2eef0; --muted:#93a9af; --line:#2a3d43;
+  --accent:#49bdb2; --accent-ink:#062422; --warm:#3a2a1e; --warm-ink:#f6dcc6;
+  --good:#5fd093; --miss:#f08c75; --flag:#4a3c0c; --flag-ink:#ffe9a3;}}
+:root[data-theme="dark"]{color-scheme:dark;
+  --bg:#0e181b; --surface:#16252a; --ink:#e2eef0; --muted:#93a9af; --line:#2a3d43;
+  --accent:#49bdb2; --accent-ink:#062422; --warm:#3a2a1e; --warm-ink:#f6dcc6;
+  --good:#5fd093; --miss:#f08c75; --flag:#4a3c0c; --flag-ink:#ffe9a3;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.55 var(--font)}
+main{max-width:680px;margin:0 auto;padding:0 16px 8px;display:flex;flex-direction:column;gap:14px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 12px;font-weight:500;min-height:40px}
+select.btn{font:inherit;color:inherit;max-width:14rem;cursor:pointer}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+[hidden]{display:none!important}
+/* 인물 그림은 증례의 meta.look(성별·나이·머리·옷)으로 스크립트가 그립니다 */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-look="f">
+<main>
+
+<style>
+header{display:flex;align-items:center;gap:10px;padding-top:14px;flex-wrap:wrap}
+header h1{font-size:1.2rem;margin:0;font-weight:700;flex:1;min-width:150px}
+#timer{font-variant-numeric:tabular-nums;font-weight:600;padding:6px 10px;border-radius:10px;background:var(--surface);border:1px solid var(--line)}
+#timer.over{color:var(--miss)}
+.casepick{display:flex;align-items:center;gap:8px;width:100%;flex-wrap:wrap}
+.casepick label{color:var(--muted);font-size:.875rem}
+.casepick select{flex:1;min-width:0}
+.tnote{width:100%;margin:0}
+.pausednote{margin:0;align-self:stretch;text-align:center;font-weight:700;padding:8px;border:2px dashed var(--line);border-radius:12px}
+.paused .bubble{opacity:.5}
+</style>
+<header>
+  <h1>CPX 가상 환자 연습</h1>
+  <span id="timer" aria-label="남은 시간">12:00</span>
+  <button class="btn" id="btnPause" aria-pressed="false">일시정지</button>
+  <button class="btn primary" id="btnScore">채점 보기</button>
+  <p class="hint tnote">말하는 시간과 환자 대답 시간만 잽니다</p>
+  <div class="casepick"><label for="caseSel">증례 (주호소)</label><select class="btn" id="caseSel"></select></div>
+</header>
+
+<style>
+.note summary{font-weight:600;cursor:pointer}
+.note dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0 0}
+.note dt{color:var(--muted)} .note dd{margin:0}
+.note .tag{font-size:.75rem;color:var(--muted);font-weight:400;margin-left:6px}
+</style>
+<details class="card note" open>
+  <summary>상황 지침 <span class="tag">예시 증례</span></summary>
+  <dl id="door"></dl>
+</details>
+
+<style>
+.patient{display:flex;flex-direction:column;align-items:center;gap:12px}
+.portrait{width:min(72vw,300px);aspect-ratio:240/250}
+.portrait svg{display:block;width:100%;height:100%}
+.eye{transform-box:fill-box;transform-origin:center;animation:blink 4.5s infinite}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+.mouth{transform-box:fill-box;transform-origin:center}
+.talking .mouth{animation:talk .28s infinite alternate}
+@keyframes talk{from{transform:scaleY(.5)}to{transform:scaleY(3.2)}}
+.bubble{position:relative;align-self:stretch;background:var(--warm);color:var(--warm-ink);border-radius:16px;padding:12px 14px;min-height:64px;font-size:1.05rem}
+.bubble::before{content:"";position:absolute;top:-9px;left:50%;margin-left:-9px;border:9px solid transparent;border-top:0;border-bottom-color:var(--warm)}
+.bubble small{display:block;font-size:.75rem;opacity:.75;margin-bottom:2px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:1;min-width:240px}
+.seg button{flex:1;border:0;background:var(--surface);padding:8px 4px;min-height:40px;font-weight:500;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+</style>
+<section class="card">
+  <div class="patient" id="patient">
+    <div class="portrait" id="portrait" role="img" aria-label="가상 환자">
+      <!-- 증례마다 portraitSVG()가 채웁니다 -->
+    </div>
+    <div class="bubble" aria-live="polite"><small id="ptLabel">환자</small><span id="bubbleText"></span></div>
+    <p class="pausednote" id="pausedNote" role="status" hidden>일시정지됨 · 계속을 누르면 이어집니다</p>
+  </div>
+  <div class="tools">
+    <div class="seg" id="phaseSeg" role="group" aria-label="진행 단계">
+      <button data-phase="0" aria-pressed="true">병력청취</button>
+      <button data-phase="1" aria-pressed="false">신체진찰</button>
+      <button data-phase="2" aria-pressed="false">환자교육</button>
+    </div>
+    <button class="btn" id="btnHand">손소독</button>
+    <button class="btn" id="btnMute" aria-pressed="false">소리 끄기</button>
+    <select class="btn" id="voiceSel" aria-label="환자 목소리" hidden></select>
+    <select class="btn" id="rateSel" aria-label="환자 말 속도"><option value="0.95">말 속도: 느리게</option><option value="1.05">말 속도: 보통</option><option value="1.15" selected>말 속도: 조금 빠르게</option><option value="1.3">말 속도: 빠르게</option></select>
+  </div>
+</section>
+
+<style>
+.figure{position:relative;width:100%;max-width:340px;aspect-ratio:300/440;margin:0 auto}
+.figure svg{position:absolute;inset:0;width:100%;height:100%}
+.spot{position:absolute;transform:translate(-50%,-50%);display:inline-flex;align-items:center;min-height:40px;border:2px solid var(--accent);background:var(--surface);border-radius:999px;padding:0 12px;font-weight:600;font-size:.9rem;white-space:nowrap}
+.spot[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.spot.done{border-style:dashed}
+.chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+.chips .spot{position:static;transform:none}
+button:disabled{opacity:.5;cursor:not-allowed}
+.pehead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.pehead h2,.result h2{font-size:1.05rem;margin:0}
+.pehead .seg{flex:0 1 260px;min-width:0}
+.mans{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.finding{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--bg);border-left:4px solid var(--accent)}
+.finding.flag{background:var(--flag);color:var(--flag-ink);border-left-color:var(--flag-ink);font-weight:600}
+.finding small{display:block;font-weight:400;opacity:.8}
+.hint{color:var(--muted);font-size:.875rem;margin:8px 0 0}
+</style>
+<section class="card" id="pe" hidden>
+  <div class="pehead">
+    <h2>신체진찰</h2>
+    <div class="seg" id="posSeg" role="group" aria-label="환자 자세">
+      <button data-pos="sit" aria-pressed="true">앉기</button>
+      <button data-pos="stand" aria-pressed="false">서기</button>
+      <button data-pos="supine" aria-pressed="false">눕기</button>
+    </div>
+  </div>
+  <div class="figure">
+    <svg viewBox="0 0 300 440" aria-hidden="true">
+      <g fill="none" stroke="var(--line)" stroke-width="1.5">
+        <path d="M42 26L139 54M42 75L150 64M42 123L150 98M42 220L92 215M252 31L172 60M252 79L152 72M252 136L168 140M252 194L155 196M252 343L172 350"/>
+      </g>
+      <g id="bodyArt"></g>
+      <g id="marks"></g>
+      <g fill="var(--accent)">
+        <circle cx="139" cy="54" r="4" opacity=".55"/><circle cx="150" cy="64" r="3.5" opacity=".7"/><circle cx="172" cy="60" r="4"/><circle cx="152" cy="72" r="4"/>
+        <circle cx="150" cy="98" r="4"/><circle cx="168" cy="140" r="4"/><circle cx="155" cy="196" r="4"/>
+        <circle cx="92" cy="215" r="4"/><circle cx="172" cy="350" r="4"/>
+      </g>
+    </svg>
+    <button class="spot" data-r="eye" style="left:14%;top:6%">눈</button>
+    <button class="spot" data-r="nose" style="left:14%;top:17%">코</button>
+    <button class="spot" data-r="neck" style="left:14%;top:28%">목</button>
+    <button class="spot" data-r="arm" style="left:14%;top:50%">팔·손</button>
+    <button class="spot" data-r="face" style="left:84%;top:7%">얼굴</button>
+    <button class="spot" data-r="mouth" style="left:84%;top:18%">입</button>
+    <button class="spot" data-r="chest" style="left:84%;top:31%">흉부</button>
+    <button class="spot" data-r="abd" style="left:84%;top:44%">복부</button>
+    <button class="spot" data-r="leg" style="left:84%;top:78%">다리·발목</button>
+  </div>
+  <div class="chips" role="group" aria-label="그림 밖 진찰 부위">
+    <button class="spot" data-r="back">등</button>
+    <button class="spot" data-r="pelvis">골반</button>
+    <button class="spot" data-r="skin">피부</button>
+    <button class="spot" data-r="joint">관절</button>
+    <button class="spot" data-r="obst">산과</button>
+    <button class="spot" data-r="body">전신(서서)</button>
+  </div>
+  <p class="hint" id="peHint"></p>
+  <div class="mans" id="mans"></div>
+  <div id="findings"></div>
+</section>
+
+<style>
+#log{max-height:230px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+#log p{margin:0;padding:6px 10px;border-radius:10px;max-width:88%;overflow-wrap:anywhere}
+#log .me{align-self:flex-end;background:var(--accent);color:var(--accent-ink)}
+#log .pt{align-self:flex-start;background:var(--warm);color:var(--warm-ink)}
+#log .sys{align-self:center;color:var(--muted);font-size:.85rem}
+</style>
+<section class="card"><div id="log" aria-label="대화 기록"><p class="sys">말하거나 입력하면 환자가 대답합니다. 한 번에 질문 두세 개까지 알아듣습니다.</p></div></section>
+
+<style>
+.result .score{font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums}
+.result h3{font-size:.95rem;margin:16px 0 6px;display:flex;justify-content:space-between;color:var(--muted)}
+.result ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.result li{display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:start}
+.pill{font-size:.75rem;font-weight:700;border-radius:999px;padding:2px 0;text-align:center;border:1px solid currentColor}
+.pill.ok{color:var(--good)} .pill.no{color:var(--miss)} .pill.extra{color:var(--muted)}
+.result li small{display:block;color:var(--muted)}
+.result .foot{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
+</style>
+<section class="card result" id="result" hidden>
+  <h2>채점 결과</h2>
+  <div class="score" id="scoreNum">0 / 0</div>
+  <div id="resultBody"></div>
+  <p class="hint">말투, 공감, 눈맞춤 같은 태도 항목은 자동 채점이 어렵습니다. 직접 돌아보세요.</p>
+  <div class="foot"><button class="btn" id="btnReset">처음부터 다시</button></div>
+</section>
+
+<style>
+.bar{position:sticky;bottom:0;background:var(--bg);padding:10px 0 12px;display:flex;gap:8px}
+.bar input{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
+#btnMic{width:48px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center}
+#btnMic svg{width:22px;height:22px}
+#btnMic.on{background:var(--miss);border-color:var(--miss);color:#fff}
+#micState{position:absolute;left:0;bottom:100%;margin-bottom:2px;padding:8px 14px;border-radius:12px;font-weight:600;background:var(--surface);color:var(--muted);border:1px solid var(--line)}
+#micState.go{background:var(--miss);border-color:var(--miss);color:#fff;font-size:1.1rem}
+</style>
+<style>
+.cardov{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:rgb(0 0 0 / .45)}
+.paper{position:relative;width:min(100%,340px);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-top:10px solid var(--flag);border-radius:6px;padding:16px 18px 18px;box-shadow:0 12px 32px rgb(0 0 0 / .35);transform:rotate(-1.2deg)}
+.paper .cardkind{margin:0;font-weight:700;letter-spacing:.08em;color:var(--flag-ink);background:var(--flag);display:inline-block;padding:2px 10px;border-radius:999px;font-size:.85rem}
+.paper .cardwhere{margin:10px 0 6px;color:var(--muted);font-size:.875rem}
+.paper .cardtext{margin:8px 0 14px;font-size:1.1rem;font-weight:600;line-height:1.5}
+.paper svg{display:block;width:100%;max-width:260px;margin:4px auto 0;color:var(--ink)}
+.paper .cardnote{margin:2px 0 0;text-align:center;font-size:.75rem;color:var(--muted)}
+.paper .btn{width:100%}
+</style>
+<div class="cardov" id="cardov" hidden>
+  <div class="paper" role="dialog" aria-modal="true" aria-labelledby="cardTitle" aria-describedby="cardText">
+    <p class="cardkind" id="cardTitle">소견 카드</p>
+    <p class="cardwhere" id="cardWhere"></p>
+    <div id="cardArt" hidden></div>
+    <p class="cardtext" id="cardText"></p>
+    <button class="btn primary" id="cardOk">확인</button>
+  </div>
+</div>
+
+<p class="hint" id="srcRow" hidden><button type="button" class="btn" id="btnSrc">GitHub용 코드 복사</button> <span id="srcMsg" role="status"></span></p>
+<form class="bar" id="bar">
+  <div id="micState" role="status" aria-live="polite" hidden></div>
+  <button type="button" id="btnMic" hidden aria-label="음성으로 말하기" aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+  </button>
+  <input id="say" type="text" autocomplete="off" placeholder="환자에게 할 말을 입력하세요" aria-label="환자에게 할 말">
+  <button class="btn primary" type="submit">보내기</button>
+</form>
+</main>
+
+<script>
+/* ===== 공통 도우미 ===== */
+const PRE=/(측정|재기|재시기|잴때|재실때|검진|검사).{0,6}전|전날|하루전|시간전|분전|직전/;
+/* R(포함, 제외, 문맥제외): 문장 조각 t가 '포함'에 맞고 '제외'에 안 맞으며, 말 전체 w가 '문맥제외'(예: 가족 이야기)에 안 맞으면 참 */
+const R=(re,not,wide)=>(t,w)=>re.test(t)&&!(not&&not.test(t))&&!(wide&&wide.test(w||t));
+/* 여러 정규식을 하나로 (or) */
+const ANY=(...xs)=>new RegExp(xs.map(x=>x instanceof RegExp?x.source:x).join('|'));
+const NO='아니요, 그런 건 없어요.';
+const HH=(id,sec,label)=>({id,sec,label,tip:'손소독 버튼을 누르세요.'});
+
+/* ===== 개념 사전: 같은 뜻의 여러 표현을 한 번만 정의하고 모든 증례가 같이 씁니다 =====
+   문장은 norm()으로 소문자화·띄어쓰기·문장부호를 없앤 뒤 비교하므로 패턴에도 띄어쓰기를 넣지 않습니다. */
+const K={
+ intro:/학생의사|학생.{0,4}의사|의사.{0,6}(입니다|이에요|예요)|저는.{0,10}(학생|의사)|담당.{0,4}(학생|의사)|실습학생/,
+ name:/성함|이름|등록번호|환자번호|본인확인|생년월일/,
+ cc:/어떤점이불편|어디가(불편|아프|안좋)|어떻게.{0,4}오|(어떤|무슨)(일|문제|증상)|왜오셨|불편하셔서|내원|(?<!다녀|갔다|가셨다|나)오셨(나요|어요|습니까|을까요)|오시게|방문하|무엇때문|뭐때문|불편한게(뭐|무엇|어떤)|불편한점이?(뭐|무엇|어떤)|어디가편찮/,
+ emp:/놀라|걱정(많|되|이|스러|하셨)|불편하셨겠|힘드셨겠|불편하시겠|힘드시겠|아프시겠|속상하|힘드시죠|힘드셨죠|불편하시죠|괴로우셨|당황/,
+ other:/다른.{0,6}(불편|증상|아픈|문제|이상)|그밖에|그(것|거)말고|그외에|이외에|또.{0,4}(불편|아픈|증상)|더불편|추가로.{0,6}(불편|증상)|불편한건없/,
+ agenda:/면담|문진(해|하|을|좀|진행)|(?<!몇)분(정도|동안)|몇가지(질문|여쭤)|(질문|이야기|얘기).{0,8}(괜찮|드려도|나눠도|해도|드릴게)|여쭤봐도|여쭤보려|진료.{0,6}괜찮/,
+ onset:/언제부터|(시작|생긴|생기기시작|아프기시작)(한|된)?(게|것이|지).{0,4}언제|언제(쯤)?(처음|시작|생기|생겼|부터)|며칠(전|째|됐|되셨)|얼마나?(됐|되셨|되었)|몇(일|주|달|개월|년|시간)(전|째|됐|되)|시작된지|생긴지|처음.{0,6}(생기|생겼|시작|나타|느끼)|언제.{0,6}(시작|생기|생겼|나타|느끼|아프|빠지|떨리|나오|나왔)/,
+ sudden:/갑자기(였|인가|이었|생긴|그러|시작|생기|생겼|아프|나타|발생|된|온|왔|그랬|떨리|빠지)|서서히|천천히|조금씩(생|시작|나타)|급(작스럽|격하)?게(생|시작)/,
+ course:/처음보다|점점|갈수록|악화|심해지(고|나|셨|는지|시나|세요|시는)|심해졌|나빠지|나빠졌|좋아지(고|나|셨|시나)|좋아졌|변화(가|는)?(있|없)|그대로|더심해|더나빠|심해지세요/,
+ ccNot:/누구(랑|와|하고)|혼자|타고|같이오|가지고|챙겨|식사|밥|아침|드시고|먹고|걸어|보호자|가져|데려|볼때|보실때|할때|하실때|다녀|무슨일(하|을하)|일하|직업|있었|있으셨|잘오셨/,
+ courseNot:/(체중|몸무게|기분|살).{0,4}변화|곳에서|에서(더)?심해|언제더|때|경우|상황|(으|하|드시|마시|먹으|시|자)면|하고(심|나|더)|고나서|후에?(심|더)|(에|면|고)(더)?심해|면.{0,2}(악화|더|나빠)/,
+ exp:/(이전|예전|전|과거|옛날)에도|이런(적|경험|일)|경험.{0,4}처음|비슷한(적|경험|일)|비슷한증상.{0,4}있었|처음(이|인|이세|이신|겪)|예전에.{0,8}(있|그런)|전에.{0,6}(그런|이런)적/,
+ adl:/일상생활|일상에|지장|생활하시는데|일하시는데|불편하신정도|생활이?(불편|어려)/,
+ event:/건강검진|종합검진|검진|이상소견|건강검사/,
+ surg:/수술|입원|외상|다치신|다친|다치셨|사고/,
+ pmh:/기저질환|진단받|앓고|지병|앓으시|(만성|다른)(질환|병(?!원))|질병|(고혈압|당뇨|간염|결핵|갑상선|갑상샘)(이|은|있|같은|진단|으로)|(뇌졸중|뇌혈관질환|심장질환)(은|있|같은|진단|이있)/,
+ meds:/약[을은이]?.{0,6}(복용|드시|먹|드세|드셔|챙겨)|복용(하|중)|드시는약|먹는약|처방받|영양제|약.{0,4}있으|(먹|드시)(기시작한|는|시는|고있는|고계신)약|새로.{0,6}약/,
+ job:/직업|무슨일(을|하)|어떤일(을|하)|일은?(뭐|무엇|어떤)|하시는일|직장|일하세요|일하시/,
+ stress:/스트레스|신경쓰이는|힘든일|고민/,
+ alc:/(?<![수시기미예입마])술|음주|한잔|맥주|소주|와인|막걸리/,
+ smk:/담배|흡연|피우|피세요|피시/,
+ cof:/커피|카페인/,
+ diet:/식사|식습관|끼니|골고루|식단|밥은|드시는음식|음식.{0,4}(어떻게|드세|드시|가리|위주)|식생활/,
+ exer:/운동|산책|헬스|걷기|러닝|조깅/,
+ fam:/가족|부모님|아버지|어머니|아버님|어머님|부친|모친|형제|자매|집안(에|사람|식구|어른|내력)|친척|유전|피붙이/,
+ age:/나이|연세|몇살|생년/,
+ consent:/신체진찰|진찰을?(해|하|시작|진행|좀)|진찰하겠|노출|손이닿|몸을?.{0,4}(보|만져|살펴)/,
+ vs:/활력징후|바이탈|(측정|재)한.{0,6}(혈압|체온|수치)/,
+ thanks:/감사|놀라|걱정(?!하지|마시|안하|않)|불편한점|고생(하|많|스러)|힘드셨|불편하셨|수고|불편하신점/,
+ conf:/비밀|타인이?.{0,2}(볼수|알수|보지)|다른사람이?.{0,4}(볼|알)|기록.{0,6}(안|못|볼수없)|밖으로.{0,4}(나가|새|알려)|외부에?.{0,4}(알|공개|나가)|편하게말씀|안심하고/,
+ sum:/정리|요약|맞으신가요|맞으시죠|맞나요|맞습니까|맞을까요|말씀하신(것|내용)/,
+ eq:/궁금|질문(있|이있|하실|없|사항)|이해(가)?안|모르는(것|거|점)|여쭤보실/,
+ dizzy:/어지러|어지럽|어지럼|어질|현기증|핑돌/,
+ dyspnea:/숨이?(차|가쁘|막히|찬)|숨쉬기.{0,2}(힘들|어렵|불편|답답)|숨쉬는게.{0,2}(힘들|어렵|불편)|호흡곤란|숨참|헐떡/,
+ palp:/두근|가슴이?(뛰|쿵)|심장이?(빨리|뛰|쿵)|심계항진/,
+ chest:/흉통|가슴(이|에|쪽)?.{0,4}(아프|아파|통증|답답|조이|뻐근)/,
+ fever:/열이?(나|있|오르|났)|발열|오한|으슬|춥고떨|열감은?없/,
+ sweat:/식은땀|야간발한|밤에.{0,4}땀|자다가.{0,4}땀/,
+ fatigue:/피로|피곤|지치|지쳐|기운이?없|나른/,
+ wt:/체중|몸무게|살이?(빠|찌|쪘|늘|줄)|(살|체중|몸무게).{0,4}(변화|변하|줄|늘|빠|찌)/,
+ wtLoss:/(체중|몸무게|살).{0,4}(감소|줄|빠)|살이?빠/,
+ nausea:/구역|구토|토하|토할|토했|토해|메스꺼|울렁|속이?(안좋|메슥)|헛구역/,
+ urine:/소변|오줌|화장실/,
+ urineAmt:/(소변|오줌).{0,2}(양|량)|(소변|오줌)이?.{0,2}(줄(?!기|을|끼|넣)|적|많|늘)/,
+ urineLess:/(소변|오줌)(양|량)?이?.{0,4}(줄(?!기|을|끼|넣)|적어|적게|감소|덜나|안나오)/,
+ thirst:/목이?.{0,2}(마르|말라)|목마름|갈증|입이?.{0,2}(마르|말라)|입마름|입안이?(마르|말라)|물을?.{0,4}(많이|자주).{0,2}(드|마시|마셔|찾)|물이?(땡|당기)/,
+ heat:/더위|더운(걸|거|날)|더워|덥게/,
+ coldInt:/추위|추운걸|추워하|추위를|춥게느/,
+ headache:/두통|머리(가|쪽)?.{0,4}(아프|아파|아픈|지끈|무겁|띵)|골치/,
+ vision:/시야|시력|(눈|앞)이?.{0,2}(잘)?안보|잘안보|침침|흐릿|흐려|뿌옇|눈앞이/,
+ speech:/말(하는게|이|투가)?.{0,2}(어눌|꼬이|이상|잘안나|어색)|발음|구음|말하는게/,
+ gait:/걷는|걸을때|걸음|보행|비틀|휘청|걷기(가)?(힘들|불편|이상)/,
+ cough:/기침|가래|콜록/,
+ throat:/목이?(아프|아파|따끔|칼칼)|인후통|목아픔|목통증|목(이)?부/,
+ psy:/우울|불안|초조|잠(은|이|을)?.{0,2}(안|잘|못|설)|잠에|수면|불면|기분이?(어떠|어때|가라앉|처지)/,
+ sexPain:/성교통|성관계(시|할때|하실때).{0,6}(통증|아프|아파)|관계.{0,4}(시|할때).{0,4}(아프|아파)/,
+ recentSex:/처음(보는|만난)|성관계를?(하셨|가지|하신|한적)|콘돔|성매매|업소|새로운.{0,4}(파트너|상대)/,
+ ADVICE:/끊으셔야|끊으세요|끊으시는게|끊어야|끊어주|줄이셔야|줄이세요|줄이시는게|줄여(야|주)|피하(세요|셔야|시는)|피해(야|주)|삼가|자제|하셔야|해야|권해|권유|권장|도움이?(되|돼|됩)|챙겨주|해주세요|좋습니다|중요합니다/,
+};
+const SUS=/의심|가능성|생각|추정|보입니다|같습니다|같아요|같네요|것같|진단(은|입니다|됩니다|으로보)/;
+const PEOPLE=/가족|부모|어머니|아버지|형제|자매|동생|언니|오빠|누나|형님|집안|계신분|있으신분|분은요|분없|분이있|분계/;
+const Q=(id,sec,label,m,ans,tip,o)=>Object.assign({id,sec,label,m:m instanceof RegExp?R(m):m,ans,tip},o||{});
+const E=(id,label,m,ans,tip,o)=>Q(id,'환자교육',label,m,ans,tip,Object.assign({ph:2},o||{}));
+/* 여러 증례가 같이 쓰는 문항 틀. 대답(ans)과 예시(tip)만 증례마다 넣습니다 */
+const STD={
+ intro:()=>Q('intro','도입','자기소개',K.intro,'네, 안녕하세요.','안녕하세요, 학생의사 ○○○입니다.'),
+ name:a=>Q('name','도입','환자 확인 (성함·등록번호)',K.name,a,'환자분 성함과 등록번호가 어떻게 되세요?'),
+ cc:a=>Q('cc','도입','내원 이유 묻기',R(K.cc,K.ccNot,/(얼굴|머리|배|가슴|허리|목|관절|눈)(이|가|나|는)?.{0,8}(아프|아파)|아랫배인|끝쪽|어느쪽/),a,'오늘 어떤 점이 불편하셔서 내원하셨나요?'),
+ emp:(a,tip)=>Q('emp','도입','공감 표현',R(K.emp,/걱정되세요|걱정되시나요|(어떤|무슨|뭐|뭐가|어느).{0,6}걱정|걱정되시는|걱정되는(게|거|것|부분)|뭐가.{0,6}걱정|걱정.{0,4}(있으세요|있나요|있으신)/),a,tip),
+ other:(a,neg)=>Q('other','도입','다른 증상 확인',R(K.other,null,/진찰|검진|검사|산전/),a,'다른 증상은 없으신가요?',neg?{neg:1}:null),
+ agenda:tip=>Q('agenda','도입','면담 안내와 동의',K.agenda,'네, 괜찮아요.',tip),
+ hh0:()=>HH('hh0','도입','병력청취 전 손소독'),
+ onset:(a,tip,re)=>Q('onset','병력청취','O 언제부터',R(re?ANY(K.onset,re):K.onset,/어디|어느부위/),a,tip),
+ sudden:a=>Q('sudden','병력청취','O 갑자기 / 서서히',K.sudden,a,'갑자기 시작되었나요, 서서히 시작되었나요?'),
+ course:(a,tip,re)=>Q('course','병력청취','Co 점점 심해지는지',R(re?ANY(K.course,re):K.course,K.courseNot),a,tip||'처음보다 점점 심해지시나요?'),
+ exp:(a,tip,neg)=>Q('exp','병력청취','Ex 이전에도 있었는지',R(K.exp,/수술|사고|다치|입원|검진/,/가족|겪으신분|계신가요|계신분|있으신분/),a,tip||'이전에도 이런 적이 있었나요?',neg?{neg:1}:null),
+ adl:a=>Q('adl','병력청취','C 일상생활 지장',K.adl,a,'일상생활에 지장이 있나요?'),
+ event:(a,re)=>Q('event','과거력·사회력','E 최근 건강검진',re?ANY(K.event,re):K.event,a,'건강검진은 최근에 언제 하셨어요? 그때 들었던 이상 소견 있나요?'),
+ surg:(a,tip)=>Q('surg','과거력·사회력','외: 수술·외상',K.surg,a,tip||'수술 받으셨거나 다친 적 없으신가요?'),
+ pmh:(a,re,tip)=>Q('pmh','과거력·사회력','과: 기저질환',R(re?ANY(K.pmh,re):K.pmh,PEOPLE,PEOPLE),a,tip||'이전에 진단받은 기저질환 있으신가요?'),
+ meds:(a,re)=>Q('meds','과거력·사회력','약: 복용 약물',R(re?ANY(K.meds,re):K.meds,ANY(K.ADVICE,/알레르기|알러지|부작용/)),a,'현재 복용하시는 약이 있나요?'),
+ job:a=>Q('job','과거력·사회력','사: 직업',R(K.job,/지장|불편/),a,'직업이 어떻게 되시나요?'),
+ stress:(a,label)=>Q('stress','과거력·사회력',label||'사: 스트레스',R(K.stress,K.ADVICE),a,'최근에 스트레스를 많이 받으시나요?'),
+ sub:(alc,smk,cof,not)=>Q('sub','과거력·사회력','사: 술·담배·커피',R(ANY(K.alc,K.smk,K.cof),not?ANY(K.ADVICE,not):K.ADVICE),
+  t=>{const a=[];if(K.alc.test(t))a.push(alc);if(K.smk.test(t))a.push(smk);if(K.cof.test(t))a.push(cof);return a.join(' ');},'술, 담배는 하시나요? 커피는 자주 드시나요?'),
+ diet:(a,re)=>Q('diet','과거력·사회력','사: 식습관',R(re?ANY(K.diet,re):K.diet,ANY(K.ADVICE,/(하고|드시고|먹고)오|하셨어요|드셨어요/)),a,'식사는 골고루 하시나요?'),
+ exer:a=>Q('exer','과거력·사회력','사: 운동',R(K.exer,ANY(/심한|무리|격렬|운동하고|운동후|운동하면|운동한(뒤|후|다음)/,K.ADVICE)),a,'운동은 하시나요?'),
+ fam:(a,tip,neg)=>Q('fam','과거력·사회력','가: 가족력',ANY(K.fam,/있으신분|계신분|분은요|비슷한.{0,10}분/),a,tip||'가족 중 비슷한 증상이나 기저질환 있으신 분 없으신가요?',neg?{neg:1}:null),
+ age:a=>({id:'age',m:R(K.age),ans:a}),
+ hh1:()=>HH('hh1','신체진찰','신체진찰 전 손소독'),
+ consent:()=>Q('pe_consent','신체진찰','신체진찰 설명과 동의',K.consent,'네, 괜찮아요.','정확한 진단을 위해 신체진찰을 해보려 합니다. 신체 노출이 있을 수 있는데 괜찮으실까요?'),
+ vs:(a,tip)=>Q('pe_vs','신체진찰','활력징후 설명',K.vs,a,tip),
+ e_emp:(tip,a)=>E('e_emp','협조 감사·공감',K.thanks,a||(t=>/놀라|걱정|불편하셨|힘드셨/.test(t)?'네, 좀 힘들었어요.':'네, 괜찮았어요.'),tip,{only2:1}),
+ e_sum:tip=>E('e_sum','요약과 확인',K.sum,'네, 맞아요.',tip,{only2:1}),
+ e_q:a=>E('e_q','질문 확인',K.eq,a||'아니요, 없어요. 설명 감사합니다.','이해 안 가시거나 더 궁금하신 점 있으신가요?',{only2:1}),
+ hh2:()=>HH('hh2','환자교육','마무리 손소독'),
+ /* 병력청취 끝의 중간 정리: 2·3번째 대본(12종, 족보) 모두 신체진찰 전에 요약하고 확인받음 */
+ msum:(a,tip)=>Q('msum','병력청취','중간 정리 (요약 후 확인)',/정리(해|하|드리|를|하자|해보)|요약(해|하|드리|하자)/,a||'네, 맞아요.',tip||'지금까지 말씀하신 내용을 정리해 보면 … 맞으실까요?'),
+};
+/* 복부 진찰 공통: 눕히기와 '청진을 타진·촉진보다 먼저' 규칙 */
+const ABD=['supine','t_insp','t_ausc','t_renal','t_perc','t_palp'];
+const ABD_EXTRA={
+ supine:{label:'복부 진찰 전 눕히기',tip:'복부 진찰을 위해 침대로 이동해야 하는데 괜찮으실까요?'},
+ order:{label:'복부: 청진을 타진·촉진보다 먼저',tip:'복부는 시진, 청진, 타진, 촉진 순서입니다.',first:['t_ausc','t_renal'],then:['t_perc','t_palp']}};
+
+/* ===== 신체진찰 지도: 모든 증례가 같은 부위와 진찰을 씁니다 (그림만 보고 진단을 짐작할 수 없도록) =====
+   find = 정상 소견(기본값). 증례마다 다른 소견은 그 증례의 findings에만 적습니다.
+   pos  = 필요한 자세 (sit 앉기, stand 서기, supine 눕기). 없으면 어느 자세에서나 할 수 있습니다.
+   consent = 먼저 동의와 자세 설명이 필요한 진찰. 채점 대상이면 '동의' 항목이 함께 채점됩니다. */
+const POS={
+ sit:{state:'앉은 상태',ask:'앉도록 안내하기',hint:'이 진찰은 앉은 자세에서 합니다. 먼저 앉도록 안내하세요.',log:'환자가 앉았습니다.'},
+ stand:{state:'선 상태',ask:'일어서도록 안내하기',hint:'이 진찰은 선 자세에서 합니다. 먼저 일어서도록 안내하세요.',log:'환자가 일어섰습니다.'},
+ supine:{state:'누운 상태',ask:'침대에 눕도록 안내하기',hint:'이 진찰은 누운 자세에서 합니다. 먼저 침대에 눕도록 안내하세요.',log:'환자가 침대에 누웠습니다. (무릎 굽힘)'},
+};
+const EXAM={
+ eye:{name:'눈',mans:[
+  {id:'t_eye',label:'결막 (빈혈, 충혈)',find:'결막 창백이나 충혈 없습니다. 빈혈 소견 없습니다.',tip:'눈 아래를 잡을게요. 천장 봐주세요.'},
+  {id:'t_scl',label:'공막 (황달)',find:'공막 황달 없습니다.',tip:'눈 흰자를 보겠습니다. 아래를 봐주세요.'},
+  {id:'t_xan_eye',label:'눈꺼풀 황색종',find:'눈꺼풀 황색종 없습니다.',tip:'눈 주위를 살펴보겠습니다.'},
+  {id:'t_pupil',label:'동공반사',find:'양쪽 동공 크기 같고 빛 반사 정상입니다.',tip:'동공반사 확인하겠습니다. 눈이 조금 부실 수 있어요.'},
+  {id:'t_eom',label:'안구운동 (H)',find:'모든 방향 안구운동 정상, 복시 없습니다.',tip:'제 코만 보시고 눈으로 제 손가락을 따라와 주세요.'},
+  {id:'t_vf',label:'시야검사 (대면)',find:'네 방향 시야 모두 정상입니다.',tip:'제 코만 보시고 움직이는 손가락이 몇 개인지 말씀해주세요.'},
+  {id:'t_exoph',label:'안구 돌출 (옆에서 시진)',find:'안구 돌출 없습니다.',tip:'옆에서 눈을 보겠습니다.'},
+  {id:'t_arcus',label:'각막환 (검은자 둘레 흰 테)',find:'각막환 없습니다.',tip:'눈을 크게 떠 보세요. 검은자 둘레를 보겠습니다.'},
+  {id:'t_shiner',label:'눈 밑 다크서클 (알레르기 눈밑 그늘)',find:'눈 밑이 어둡지 않습니다.',tip:'눈 밑을 보겠습니다.'}]},
+ nose:{name:'코',mans:[
+  {id:'t_nfold',label:'가로코주름 시진',find:'가로코주름 보이지 않습니다.',tip:'코를 살펴보겠습니다.'},
+  {id:'t_rhino',label:'비경 검사',find:'비강 점막 정상, 부종이나 분비물 없습니다.',tip:'코 안쪽을 비경으로 보겠습니다. 조금 불편할 수 있어요.'},
+  {id:'t_oto',label:'귀 (이경으로 고막)',find:'양쪽 고막 정상입니다.',tip:'이경으로 귀 안을 보겠습니다.'}]},
+ face:{name:'얼굴',mans:[
+  {id:'t_sinus',label:'부비동 압통',find:'양쪽 부비동 압통 없습니다.',tip:'얼굴의 부비동이라는 공간을 눌러 아픈지 확인하겠습니다.'},
+  {id:'t_frash',label:'얼굴 피부 발진 시진',find:'얼굴에 발진 없습니다.',tip:'얼굴 피부를 살펴보겠습니다.'},
+  {id:'t_fsens',label:'안면 감각',find:'양쪽 얼굴 감각 같고 정상입니다.',tip:'얼굴 좀 만져볼게요. 양쪽 감각 같으신가요?'},
+  {id:'t_fmot',label:'안면 근육 (눈 꼭 감기, 웃기)',find:'눈 감기, 웃기 모두 대칭이고 힘 정상입니다.',tip:'눈 한번 꼭 감아볼까요? 입 웃어볼까요?'}]},
+ mouth:{name:'입',mans:[
+  {id:'t_mouth',label:'구강 점막 (탈수)',find:'점막 촉촉함. 탈수 소견 없습니다.',tip:'입 확인하겠습니다. 아 해주세요.'},
+  {id:'t_ulcer',label:'구강 궤양 확인',find:'구강 궤양 없습니다.',tip:'입안에 궤양이 있는지 보겠습니다. 아 해주세요.'},
+  {id:'t_phar',label:'인두와 편도 (설압자)',find:'인두 발적 없고 편도 비대 없습니다.',tip:'아 해주세요. 혀 내밀어주세요.'}]},
+ neck:{name:'목',mans:[
+  {id:'t_lymph',label:'림프절 촉진',find:'커진 림프절 만져지지 않습니다.',tip:'뒤에서 목 림프절 확인하겠습니다.'},
+  {id:'t_thy',label:'갑상샘 촉진',find:'비대나 비대칭 없음. 결절 만져지지 않습니다.',tip:'갑상선 촉진 해보겠습니다. 침 한번 삼켜보세요. (뒤에서)'},
+  {id:'t_car',label:'경동맥 청진',find:'양쪽 경동맥 잡음 들리지 않습니다.',tip:'경동맥 청진하겠습니다. 청진기 조금 차갑습니다.'},
+  {id:'t_mening',label:'수막자극징후 (경부 강직, Kernig, Brudzinski)',pos:'supine',find:'경부 강직 없음. Kernig, Brudzinski 징후 음성입니다.',tip:'목 한번 굽혀보겠습니다. 다리 굽혔다가 무릎 펴보겠습니다.'}]},
+ chest:{name:'흉부',mans:[
+  {id:'t_heart',label:'심음 청진',find:'심음 규칙적, 심잡음 없습니다.',snd:'heart',tip:'심음 확인하겠습니다. 청진기 조금 차갑습니다.'},
+  {id:'t_linsp',label:'폐 시진',find:'호흡 보조근 사용이나 함몰 소견 없습니다.',tip:'숨 크게 들이마시고 내쉬어주세요.'},
+  {id:'t_lpalp',label:'폐 촉진 (흉곽 팽창, 촉각진탕)',find:'흉곽 팽창 대칭이고 촉각진탕 정상입니다.',tip:'제 손이 닿으면 아~ 소리 내주세요.'},
+  {id:'t_lperc',label:'폐 타진',find:'양쪽 공명음 정상입니다.',tip:'손으로 두드려보겠습니다.'},
+  {id:'t_lausc',label:'호흡음 청진 (앞뒤)',find:'양쪽 호흡음 깨끗하고 수포음, 천명음 없습니다.',tip:'청진기 닿을 때마다 숨 크게 들이쉬고 내쉬세요.'}]},
+ abd:{name:'복부',pos:'supine',mans:[
+  {id:'t_insp',label:'시진',find:'복부 팽만, 비대칭, 자색선조 없습니다.',tip:'시진부터 하겠습니다.'},
+  {id:'t_ausc',label:'청진 (4분면)',find:'장음 정상입니다.',tip:'청진 해볼게요. 청진기 조금 차갑습니다.'},
+  {id:'t_renal',label:'신동맥 청진 (벨)',find:'신동맥 잡음 들리지 않습니다.',tip:'신동맥 청진도 진행하겠습니다. (벨)'},
+  {id:'t_perc',label:'타진',find:'이상 소견 없습니다.',tip:'한번 두드려보겠습니다.'},
+  {id:'t_palp',label:'촉진 (얕게, 깊게)',find:'압통, 반발통 없고 만져지는 종괴 없습니다.',tip:'복부 눌러보겠습니다. 아프면 말씀해주세요.'}]},
+ arm:{name:'팔·손',mans:[
+  {id:'t_turgor',label:'피부 긴장도',find:'피부 긴장도 정상입니다.',tip:'팔 한번 건네주세요. 조금 꼬집어보겠습니다.'},
+  {id:'t_pulse',label:'요골 맥박 (양쪽)',find:'양쪽 맥박 규칙적이고 대칭입니다.',tip:'손 한쪽씩 주시면 맥박 확인해보겠습니다.'},
+  {id:'t_bp2',label:'혈압 재측정 (양팔)',find:'양쪽 팔 혈압을 다시 재겠습니다. (혈압계가 없으면 오늘 측정한 혈압으로 대신한다고 말합니다.)',tip:'양쪽 팔 혈압 다시 재보겠습니다.'},
+  {id:'t_drift',label:'회내 표류 (팔 뻗고 눈 감기)',find:'회내 표류 없습니다.',tip:'양팔을 앞으로 뻗고 손바닥을 위로, 눈을 감고 10초 버텨 보세요.'},
+  {id:'t_xan_hand',label:'황색종 (손바닥, 팔꿈치)',find:'손바닥, 팔꿈치에 황색종 없습니다.',tip:'손바닥과 팔꿈치를 보겠습니다.'},
+  {id:'t_club',label:'곤봉지',find:'곤봉지 없습니다. 손톱 사이 틈이 보입니다.',tip:'검지 손톱끼리 맞대어 보시겠어요?'},
+  {id:'t_tr_rest',label:'떨림: 안정 시',find:'손을 무릎 위에 두었을 때 떨림 없습니다.',tip:'손을 무릎 위에 가만히 두세요.'},
+  {id:'t_tr_post',label:'떨림: 자세',find:'두 팔을 앞으로 뻗어도 떨림 없습니다.',tip:'손가락을 펴고 두 팔을 앞으로 뻗어보세요.'},
+  {id:'t_tr_act',label:'떨림: 동작',find:'원을 그릴 때 떨림 없습니다.',tip:'손가락으로 원을 그려볼까요?'},
+  {id:'t_ram',label:'빠른 교대운동 (손바닥 뒤집기)',find:'양쪽 모두 빠르고 규칙적으로 뒤집습니다.',tip:'손바닥을 빠르게 뒤집어볼까요? 반대쪽도요.'},
+  {id:'t_apow',label:'근력 (양쪽)',find:'양쪽 팔 근력 5/5, 좌우 같습니다.',tip:'팔 안쪽으로 잡아당겨 볼까요? 반대로도 힘줘보세요. 손목도 위로, 아래로.'},
+  {id:'t_asens',label:'감각 (양쪽)',find:'양쪽 팔 감각 같고 정상입니다.',tip:'양쪽 팔 감각 같으신가요?'},
+  {id:'t_adtr',label:'DTR (이두근, 삼두근)',find:'이두근, 삼두근 반사 양쪽 정상(2+)이고 대칭입니다.',tip:'반사 확인하겠습니다. 힘 빼고 계세요.'},
+  {id:'t_ftn',label:'Finger to nose',find:'양쪽 모두 정확하고 떨림 없습니다.',tip:'코 끝에 손가락을 댔다가 제 손가락에 닿아볼게요. 반복해볼까요?'}]},
+ leg:{name:'다리·발목',mans:[
+  {id:'t_edema',label:'오목부종 확인',find:'오목부종 없습니다.',tip:'다리 한 쪽씩 걷어주시겠어요? 부종 있는지 확인해보겠습니다.'},
+  {id:'t_en',label:'정강이 피부 (결절홍반)',find:'정강이에 붉은 결절(결절홍반) 없습니다.',tip:'정강이 피부를 보겠습니다.'},
+  {id:'t_xan_ach',label:'아킬레스건 황색종',find:'아킬레스건에 황색종 없습니다.',tip:'발목 뒤쪽을 확인해보겠습니다.'},
+  {id:'t_lpow',label:'근력 (양쪽)',find:'양쪽 다리 근력 5/5, 좌우 같습니다.',tip:'다리 안쪽으로 굽혀볼까요? 반대로 펴볼까요? 발목도 위로, 아래로.'},
+  {id:'t_lsens',label:'감각 (양쪽)',find:'양쪽 다리 감각 같고 정상입니다.',tip:'양쪽 다리 감각 같으신가요?'},
+  {id:'t_ldtr',label:'DTR (무릎, 발목)',find:'무릎, 발목 반사 양쪽 정상(2+)이고 대칭입니다.',tip:'무릎과 발목 반사 확인하겠습니다.'},
+  {id:'t_babinski',label:'바빈스키',find:'양쪽 음성입니다. (발가락 아래로 굽음)',tip:'발바닥을 살짝 긁어보겠습니다.'}]},
+ back:{name:'등',mans:[
+  {id:'t_cvat',label:'늑골척추각 압통 (CVAT)',find:'양쪽 늑골척추각 압통 없습니다.',tip:'뒤로 돌아주세요. 등을 두드려볼 텐데 아프면 말씀해주세요.'}]},
+ pelvis:{name:'골반',pos:'supine',mans:[
+  {id:'t_genital',label:'외부 생식기 진찰',consent:'외부 생식기를 눈으로 보고 확인하는 진찰임을 설명하고, 커튼을 친 뒤 바지와 속옷을 내리도록 안내하세요.',find:'외부 생식기 이상 없습니다. 요도 분비물 없습니다.',tip:'분비물이 있다고 하셔서 외부 생식기 진찰을 하겠습니다. 커튼 치고 진행하겠습니다.'},
+  {id:'t_inguinal',label:'서혜부 림프절 촉진',find:'서혜부에 커진 림프절 없습니다.',tip:'사타구니 림프절을 만져 보겠습니다.'},
+  {id:'t_dre',label:'직장수지검사 (DRE)',consent:'항문 주위를 보고 손가락을 넣어 확인하는 검사임을 설명하고, 왼쪽으로 돌아누워 오른쪽 다리를 배 쪽으로 당기도록 안내하세요.',find:'항문 주위 이상 없음. 만져지는 종괴나 압통 없고 장갑에 혈액이 묻지 않습니다.',tip:'항문직장 진찰을 하겠습니다. 왼쪽으로 돌아누워 오른쪽 다리를 배 쪽으로 당겨주세요.'}]},
+ skin:{name:'피부',mans:[
+  {id:'t_lesion',label:'발진 부위 시진 (고름, 가피, 삼출물, 비늘)',find:'발진 없습니다.',tip:'발진 부위부터 보겠습니다.'},
+  {id:'t_skinall',label:'전신 피부 시진 (두피, 얼굴, 몸통, 팔다리, 손발톱)',consent:'다른 곳에 발진이 없는지 보려면 상의 탈의가 필요하다고 설명하고, 가릴 것을 드리며 탈의를 안내하세요.',consentBtn:'상의 탈의를 안내했습니다',consentLabel:'상의 탈의 안내',find:'두피, 얼굴, 몸통, 팔다리, 손발톱에 다른 피부 병변 없습니다.',tip:'다른 곳에 발진이 없는지 확인하려고 합니다. 상의를 탈의해주시겠어요?'},
+  {id:'t_spalp',label:'발진 촉진 (압통, 눌렀을 때 창백)',find:'압통 없고, 눌러도 색이 하얗게 변하지 않습니다.',tip:'제가 한번 눌러볼게요. 아프면 말씀해주세요.'},
+  {id:'t_dermo',label:'피부묘기증 확인 (설압자)',find:'설압자로 긁은 자리에 부풀어 오름 없습니다. 피부묘기증 음성.',tip:'설압자로 피부를 조금 긁어볼게요.'},
+  {id:'t_bulla',label:'수포 밀어보기 (면봉)',find:'밀어볼 수포가 없습니다. 니콜스키 징후 음성.',tip:'면봉으로 살짝 밀어보겠습니다.'}]},
+ joint:{name:'관절',joint:1,
+  sites:[{k:'fing',name:'손가락'},{k:'wrist',name:'손목'},{k:'toe',name:'발가락',prep:{id:'toebed',ask:'침대에 올라가 발가락을 보여주도록 안내하기',hint:'발가락을 보려면 침대에 올라가 보여주도록 안내하세요.',say:'네... 신발만 벗을게요. 양말은 신고 있어도 되죠?'}}],
+  types:[{k:'insp',name:'시진 (발적, 부종, 변형)',find:'발적, 부종, 변형 없습니다.',tip:'눈으로 먼저 보겠습니다.'},
+   {k:'palp',name:'촉진 (열감, 압통)',find:'열감이나 압통 없습니다.',tip:'손으로 만져보겠습니다. 눌렀을 때 아프시면 말씀해주세요.'},
+   {k:'act',name:'능동 운동',find:'능동 운동 범위 정상이고 통증 없습니다.',tip:'직접 한번 움직여보세요.'},
+   {k:'pas',name:'수동 운동',find:'수동 운동 범위 정상입니다.',tip:'제가 한번 움직여볼게요.'},
+   {k:'res',name:'저항 운동',find:'저항 운동 시 힘 정상이고 통증 없습니다.',tip:'제 손에 맞서 힘을 줘보세요.'},
+   {k:'crep',name:'비빔소리 확인',find:'움직일 때 비빔소리 없습니다.',tip:'움직일 때 소리가 나는지 들어보겠습니다.'}],
+  mans:[]},
+ obst:{name:'산과',pos:'supine',mans:[
+  {id:'t_leo',label:'레오폴드 수기',find:'해당 없음: 임신 중이 아닙니다.',tip:'손으로 배를 만져서 자궁 크기와 태아 위치를 확인하겠습니다.'},
+  {id:'t_fhr',label:'태아 도플러',find:'해당 없음: 임신 중이 아닙니다.',tip:'도플러로 아기 심장박동을 확인하겠습니다. 배에 차가운 겔을 바르겠습니다.'},
+  {id:'t_pv',label:'골반 내진',consent:'자궁의 구조적 이상과 분비물을 보는 진찰로 기구와 손이 들어가 불편할 수 있다고 설명하고 동의를 구하세요.',find:'분비물이나 구조적 이상 없습니다.',tip:'골반 내진으로 자궁의 구조적인 이상이나 분비물을 확인하겠습니다. 진행해도 괜찮으신가요?'}]},
+ body:{name:'전신(서서)',pos:'stand',mans:[
+  {id:'t_romberg',label:'Romberg',find:'눈을 감고 서도 흔들림 없습니다. 음성입니다.',tip:'발을 모으고 서서 눈을 감아보세요.'},
+  {id:'t_tandem',label:'일자 보행 (Tandem gait)',find:'일자로 흔들림 없이 걷습니다.',tip:'한쪽 발 앞에 다른 발 뒤꿈치가 오도록 걸어보세요.'}]},
+};
+/* 관절 진찰: 관절(손가락·손목·발가락) × 진찰 종류로 진찰 id를 만듭니다 (t_j_관절_종류) */
+for(const s of EXAM.joint.sites)for(const ty of EXAM.joint.types)EXAM.joint.mans.push({id:'t_j_'+s.k+'_'+ty.k,label:s.name+': '+ty.name,site:s.k,find:ty.find,tip:ty.tip});
+const MAN={};
+for(const [key,r] of Object.entries(EXAM))for(const m of r.mans)MAN[m.id]=Object.assign({key,region:r.name,pos:r.pos},m);
+
+/* ===== 증례 =====
+   새 증례를 더하려면 CASES에 객체 하나만 추가하세요. 형식은 아래 두 증례와 같습니다.
+   - meta: 환자 정보와 상황 지침(note), 활력징후, 제한 시간(limit, 초), 인물(look: f 젊은 여성 / w 중년 여성 / o 나이 든 여성 / m 중년 남성 / y 젊은 남성),
+           목소리(pitch: 기기 음성 높이, ttsVoice: Claude 음성 이름)
+   - items: 말로 하는 체크리스트. id, sec(구역), label(채점표 문구), m(정규화된 문장 판별 함수), ans(환자 대답, 문자열 또는 함수),
+            ans2(같은 항목을 두 번째 이상 들었을 때 대답), only2(환자교육 단계에서만 셈), neg(음성 증상: 여러 개면 한 문장으로 묶음), tip(예시 문장), ph:2(환자교육 단계에서만)
+            label이 없는 항목은 대답만 하고 채점하지 않습니다.
+   - required: 채점하는 신체진찰 id (EXAM의 진찰 id 또는 examExtra의 id). 나머지 진찰도 할 수 있지만 '추가로 시행'으로만 표시됩니다.
+   - 문항의 판별식은 대본 문장이 아니라 '개념'으로 씁니다: 공통 개념은 K(개념 사전)에 한 번만 정의하고 ANY()로 묶어 씁니다.
+     증례만의 문항은 Q(), 환자교육 문항은 E(), 흔한 문항은 STD.이름(대답)으로 만들 수 있습니다.
+   - meta.story/meta.nothing: 열린 질문("자세히 말씀해 주세요", "더 불편한 건요?")에 대한 답. meta.rate: 기기 음성 속도.
+   - findings에 card:true를 주면 진찰할 때 '소견 카드'가 화면에 뜹니다(cardArt:'rash'는 발진 그림). meta.marks는 특정 진찰 뒤 전신 그림에 표시할 병변입니다.
+   - findings: EXAM 기본(정상) 소견과 다른 것만 덮어씀. flag:1 이상 소견 강조, snd 효과음(heart/bruit)
+   - examExtra: 자세나 순서 같은 진찰 관련 항목. first/then이 있으면 'first 중 하나를 then보다 먼저' 순서 규칙입니다. */
+const CASES={
+ htn:{
+  meta:{cc:'고혈압',name:'김지원',extra:{records:'아니요, 기록지는 안 가져왔어요. 그때 170에 110, 165에 100 나온 건 기억해요.',home:'집에 혈압계가 없어서 재 보지 않았어요.',transport:'지하철 타고 왔어요.',elsewhere:'검진받은 병원 말고는 아직 안 가 봤어요.',worry:'아직 젊은데 혈압이 높다니까, 혹시 다른 병이 있는 건 아닌가 걱정돼요.'},look:{sex:'f',age:26,hair:'long',hairColor:'#2c2320',top:'collar',topColor:'#8fb4c6',bottom:'#4f5d6b'},pitch:1,ttsVoice:'airy',limit:12*60,
+   wait:'(진료실 의자에 앉아 기다리고 있습니다. 인사부터 시작하세요.)',
+   story:'일주일 전에 직장 채용검진을 받았는데 혈압을 두 번 쟀더니 170에 110, 165에 100이 나왔어요. 아픈 데는 없어요.',
+   nothing:'아니요, 그것 말고는 없어요.',
+   note:[['환자','김지원, 26세 여성'],['내원 이유','1주일 전 직장 채용검진에서 혈압이 높게 나옴 (170/110, 165/100)'],['활력징후','혈압 165/100 mmHg, 그 외 정상']]},
+  items:[
+ STD.intro(),STD.name('김지원이고요, 등록번호는 1234567이에요.'),
+ STD.cc('일주일 전에 직장 채용검진을 받았는데 혈압이 높게 나와서 왔어요.'),
+ STD.emp('네, 좀 걱정이 돼요.','혈압이 높게 나와서 많이 놀라셨겠어요.'),
+ STD.agenda('혈압 관련하여 10분 정도 면담하려는데 괜찮으신가요?'),STD.hh0(),
+ {id:'other',m:R(K.other),ans:'아니요, 그것 말고는 없어요.'},
+ Q('onset','병력청취','O 언제부터 높았는지',ANY(K.onset,/처음.{0,8}(높|알|들)|언제.{0,10}(검사|측정|검진|재|나왔|높)/),'일주일 전 채용검진에서 처음 알았어요.','언제부터 혈압이 높게 나오셨나요?'),
+ Q('value','병력청취','O 당시 혈압 수치',R(/얼마(였|로|정도|나왔|나오)|혈압.{0,8}(얼마|몇|어느정도|수치)|수치|몇(이|으로|나|에)나왔|어느정도(나왔|였)/,/혈압약/,/혈압약|예전|이전에도|3년전|코로나/),'두 번 쟀는데 170에 110, 165에 100이 나왔어요.','당시 혈압이 얼마였나요?'),
+ Q('place','병력청취','L 측정 장소',R(/병원에서|집에서|보건소|어디(서|에서).{0,4}(재|측정|검사|쟀)|측정.{0,4}(장소|어디)|어디에서/,/집에서도|평소에?|따로/),'병원에서 쟀어요.','혈압 측정은 병원에서 하신 거죠?'),
+ Q('pre','병력청취','L 측정 전 음주·운동·흡연·커피',t=>PRE.test(t)&&ANY(K.alc,K.smk,K.cof,K.exer).test(t),'전날 술은 안 마셨고, 재기 전에 커피나 담배, 운동도 안 했어요.','검진 하루 전 음주나, 측정 전 운동·흡연·커피는 없으셨나요?'),
+ Q('rest','병력청취','L 측정 전 휴식',/휴식|쉬고|쉬신|쉬었|쉰(뒤|다음|후)|쉬셨|쉬다가|안정(을|된|하|취)|가만히.{0,4}(앉|있)/,'네, 5분 넘게 충분히 쉬고 쟀어요. 오늘도 와서 충분히 쉬고 잰 거예요.','충분히 휴식 취하신 뒤에 측정하셨나요?'),
+ Q('arms','병력청취','L 양팔 2회 이상 측정',/양쪽|양팔|두번|2번|2회|두차례|여러번|한번만|몇번(재|측정|쟀)|팔.{0,4}(둘다|모두|번갈)/,'네, 두 번 쟀어요.','양쪽 팔에서 2회 이상 측정하셨나요?'),
+ Q('course','병력청취','Co 점점 오르는지',R(ANY(K.course,/오르|올라가|높아지|더높/),K.courseNot),'평소에 혈압을 안 재 봐서 잘 모르겠어요.','이전보다 혈압이 점점 오르나요?'),
+ Q('exp','병력청취','Ex 이전에도 높았는지',ANY(K.exp,/높게나온적|높다는(얘기|말)|높았던적|높다고.{0,4}(들|하)/),'3년 전에 코로나 때문에 병원 갔을 때 혈압이 좀 높다고 했어요. 그때 긴장하면 높게 나올 수 있다고 해서 따로 치료는 안 받았어요.','이전에도 혈압이 높게 나온 적이 있었나요?'),
+ Q('exptx','병력청취','Ex 이전 수치·혈압약 복용 여부',R(ANY(/혈압약|치료(는|를)?.{0,4}(받|하셨|하신)|진료(는|를)?.{0,4}(받|보셨)/,/(그때|예전|이전).{0,6}(혈압|수치).{0,8}(얼마|몇|기억)/),/드시는|복용중|드시고계/),t=>(/얼마|수치|몇|기억/.test(t)?'정확한 수치는 기억이 안 나요. ':'')+'치료는 안 받았고, 혈압약도 먹은 적 없어요.','그때 혈압이 얼마였는지 기억나세요? 혈압약을 드신 적은 있으세요?'),
+ Q('char','병력청취','C 키·몸무게·허리둘레',R(/키(와|랑|가|는|도|좀|몇)|몸무게|허리둘레|허리.{0,2}(사이즈|치수)|체중이?(얼마|어떻게|몇)|신장이?(얼마|어떻게|몇)/,/(체중|몸무게).{0,4}(줄|빠|늘|변|감소|증가)|살이/),'키는 156이고 몸무게는 50킬로예요. 체중 변화는 없어요. 허리둘레는 안 재 봤어요.','키랑 몸무게가 어떻게 되세요? 허리둘레는 측정하셨나요?'),
+ Q('a_brain','동반 증상','뇌: 어지러움·팔다리 힘빠짐',R(ANY(K.dizzy,/힘이?(빠|없)|힘빠|마비|어눌|팔다리.{0,4}(저리|힘)/),/피곤|피로|쥐/),NO,'어지럽거나 팔다리에 힘이 빠지진 않으신가요?',{neg:1}),
+ Q('a_eye','동반 증상','눈: 시야장애·시력저하',K.vision,'아니요, 눈은 잘 보여요.','눈이 잘 안 보이거나 시력이 떨어지진 않으셨나요?',{neg:1}),
+ Q('a_heart','동반 증상','심장: 흉통·두근거림·호흡곤란',ANY(K.chest,K.palp,K.dyspnea),NO,'흉통이 있거나 두근거리거나 숨이 차진 않으세요?',{neg:1}),
+ Q('a_kidney','동반 증상','신장: 소변량 변화·거품뇨',R(ANY(K.urine,/거품|몸이?.{0,2}(붓|부었|부어)|부종/),/자주|물을?.{0,4}(많이|자주)|피곤|쥐/),'아니요, 소변은 평소랑 같고 몸이 붓지도 않아요.','소변량이 줄거나 늘진 않으셨나요? 거품이 보이진 않나요?',{neg:1}),
+ Q('a_sleep','동반 증상','수면무호흡: 코골이·낮 졸림',/코골|코를?.{0,4}(골|고)|낮에.{0,4}(졸|피곤|잠)|수면무호흡|졸리|졸음|숨을?멈/,'아니요, 코는 안 골아요.','잘 때 코골이가 심하거나 낮에 졸리진 않으신가요?',{neg:1}),
+ Q('a_thy','동반 증상','갑상샘: 더위·체중감소',ANY(K.heat,K.wtLoss,/설사/),'아니요, 더위도 안 타고 체중도 그대로예요.','이전보다 더위를 더 타거나 체중이 줄진 않으셨나요?',{neg:1}),
+ Q('a_aldo','동반 증상','알도스테론: 피로·근력저하·다음',ANY(K.fatigue,K.thirst,/근력|힘이약|쥐가|경련|다뇨|소변을?자주/),NO,'이전보다 피로하거나 근력이 약해지거나 물을 많이 드시진 않나요?',{neg:1}),
+ Q('a_cush','동반 증상','쿠싱: 자색선조·moon face',/보라색|자주색|자색|선조|튼살|얼굴이?.{0,6}(붓|둥글|부었|커|동그)|달덩이|문페이스|moonface/,NO,'배에 보라색 선이 생기거나 얼굴이 붓진 않으신가요?',{neg:1}),
+ Q('a_pheo','동반 증상','크롬친화세포종: 두통·식은땀',ANY(K.headache,K.sweat,/땀이?(많|비오|줄줄)/),NO,'두통이 심하거나 식은땀이 나진 않으세요?',{neg:1}),
+ Q('f_fac','병력청취','F 더 올라가는 상황',/더올라가|올라가는(상황|때)|높아지는(상황|때)|높게나오는(상황|때)/,'특별히 그런 건 없어요.','혈압이 더 올라가는 상황이 있었나요?'),
+ Q('event','과거력·사회력','E 이전 건강검진 이상',R(/건강검진|종합검진|이상소견|검진.{0,8}(이상|문제|결과)|예전검진|이전검진/,PRE),'이번 채용검진 말고는 따로 건강검진을 받아 본 적이 없어요.','최근 건강검진에서 들었던 이상 소견이 있나요?'),
+ Q('surg','과거력·사회력','외: 수술·입원력',K.surg,'수술이나 입원한 적 없어요.','수술 받으셨거나 입원하신 적 없으신가요?'),
+ Q('pmh','과거력·사회력','과: 기저질환',R(ANY(K.pmh,/당뇨|고지혈|신장|콩팥/),PEOPLE),'진단받은 병은 없어요.','이전에 진단받은 기저질환 있으신가요? 당뇨, 갑상선, 신장 쪽이나.'),
+ Q('meds','과거력·사회력','약: 복용 약물',R(ANY(K.meds,/스테로이드|진통제|피임약/),ANY(K.ADVICE,/알레르기|알러지|혈압약.{0,4}(드신|드셔본|먹어본|복용하신)적/)),'먹는 약 없어요.','현재 복용하시는 약이 있나요?'),
+ STD.job('반도체 쪽 일을 해요.'),
+ STD.stress('스트레스는 보통이에요.'),
+ Q('sub','과거력·사회력','사: 술·담배·커피',R(ANY(K.alc,K.smk,K.cof),ANY(PRE,K.ADVICE)),
+  t=>{const a=[];if(K.alc.test(t))a.push('술은 한 달에 한 번 정도 마셔요.');if(K.smk.test(t))a.push('담배는 안 피워요.');if(K.cof.test(t))a.push('커피는 한 달에 네 번 정도 마셔요.');return a.join(' ');},'술, 담배는 하시나요? 커피는 자주 드시나요?'),
+ Q('diet','과거력·사회력','사: 식습관',R(ANY(K.diet,/짜게|싱겁|간을|짠음식|기름|음식/),ANY(K.ADVICE,/먹고나|먹은뒤|먹으면/)),'한식 위주로 먹고, 짜거나 기름진 음식이나 자극적인 음식은 안 좋아해요.','평소 음식을 짜게 드시는 편인가요?'),
+ Q('exer','과거력·사회력','사: 운동',R(K.exer,ANY(PRE,K.ADVICE)),'운동은 못 하고 있어요.','하루에 운동은 얼마나 하시나요?'),
+ STD.fam('가족 중에 혈압이 높거나 심장, 뇌 쪽 질환 있는 분은 없어요.','가족 중 고혈압이나 심장, 뇌 질환 앓고 계신 분 없으신가요?'),
+ Q('mens','과거력·사회력','여: 월경력',/생리|월경|마지막.{0,4}(생리|월경)|그날|주기는/,'생리는 규칙적이고, 양이나 생리통도 평소랑 같아요.','마지막 생리일이 언제인가요? 주기는 규칙적이신가요?'),
+ Q('preg','과거력·사회력','여: 임신 가능성',/임신|임테기/,'임신 가능성은 없어요.','혹시 임신 가능성이 있을까요?'),
+ STD.age('스물여섯이에요.'),
+ STD.msum('네.'),
+ STD.hh1(),STD.consent(),STD.vs('네.','오늘 측정한 활력징후는 혈압 외에는 모두 정상입니다.'),
+ STD.e_emp('협조해주셔서 감사합니다. 혈압이 높게 나와서 걱정 많으셨겠어요.'),
+ {id:'sum',ph:2,only2:1,m:R(K.sum),ans:'네, 맞아요.'},
+ E('e_dx','추정 진단: 신동맥협착증',t=>/신동맥|(신장|콩팥).{0,8}(혈관|동맥)/.test(t)&&/의심|가능성|생각|추정|보입니다|좁아|같습니다/.test(t),'신동맥협착증이요? 많이 안 좋은 건가요?','신장으로 가는 동맥이 좁아진 신동맥협착증이 의심됩니다.'),
+ E('e_ddx','감별진단: 갑상샘·부신',/갑상선|갑상샘|알도스테론|부신|호르몬.{0,4}(문제|이상)/,null,'갑상선이나 부신 쪽 문제일 수도 있어요.'),
+ E('e_blood','검사: 혈액검사',/혈액검사|피검사|채혈|피를?뽑/,'네, 검사 받을게요.','혈액검사를 진행하려고 합니다.'),
+ E('e_dop','검사: 도플러초음파',/초음파|도플러/,(t,done)=>done.has('e_dopex')||/젤|방사선|금식|속도/.test(t)?'네, 검사 받을게요.':'네. 그런데 신동맥 초음파는 어떤 검사예요?','혈관 확인을 위해 도플러초음파를 하겠습니다.'),
+ E('e_ua','검사: 소변검사',/소변검사|소변으로.{0,4}검사|요검사/,'네.','소변검사도 같이 하겠습니다.'),
+ E('e_dopex','검사 설명: 신동맥 초음파 (젤, 통증·방사선 없음, 금식)',/젤|아프지않|방사선|금식|피가.{0,8}(흐르|속도)|흐르는속도|빨리흘러/,'아, 그렇군요.','배에 젤을 바르고 초음파로 콩팥 혈관의 피 흐름을 보는 검사예요. 아프지 않고 방사선도 없어요. 검사 전 8시간 금식해 주세요.'),
+ E('e_ct','검사: 복부 CT 혈관조영',/ct|씨티|시티|혈관조영/,'네, 검사 받을게요.','복부 CT 혈관조영 검사도 진행하려고 합니다.'),
+ E('e_med','치료: 약물',R(/약물|혈압약|약을|약으로|약.{0,4}(복용|드시|처방|치료)/,/약물.{0,4}(복용|중독)력/),null,'진단이 되면 약물 치료를 진행합니다.'),
+ E('e_proc','치료: 혈관 성형술·스텐트',/스텐트|시술|성형술|넓혀|넓히|풍선/,'시술까지 해야 할 수도 있군요.','조절이 안 되면 혈관을 넓혀주는 시술이 필요할 수 있습니다.'),
+ E('e_diet','교육: 식습관',t=>/짜|짠|싱겁|식습관|염분|저염|소금|국물|나트륨/.test(t)&&ANY(K.ADVICE,/줄이|드세요|드시|유지|조절|섭취/).test(t),null,'짠 음식을 줄이셔야 합니다.'),
+ E('e_ex','교육: 운동',K.exer,'일주일에 5번은 좀 힘들 것 같은데요... 회사 다니면서 자주 하기는 어려워서요.','운동은 하루 30분, 주 5회 정도 권합니다. 힘드시면 주 3회부터 시작해 보세요.',{ans2:'네, 그 정도면 해 볼 수 있을 것 같아요.'}),
+ E('e_quit','교육: 금연·금주',/금연|금주|(담배|술|음주|흡연).{0,8}(끊|줄|피|삼가|자제)/,null,'금연, 금주도 중요합니다.'),
+ E('e_imp','교육: 혈압 관리의 중요성',/합병증|관리|조절.{0,4}(중요|잘)/,'네, 잘 관리해 볼게요.','고혈압 관리가 잘 안 되면 합병증이 생길 수 있어 잘 관리하셔야 합니다.'),
+ E('e_prog','설명: 예후 (치료하면 좋아질 가능성 높음)',/좋아질(가능성|수)|치료결과가?좋|정상이?되는경우|예후가?좋/,'다행이네요.','원인을 찾아 치료하면 좋아질 가능성이 높습니다.'),
+ E('e_goal','교육: 목표 혈압',/목표.{0,6}(혈압|수치)|(130|140).{0,4}(80|90).{0,4}(미만|이하|아래)|미만으로.{0,6}(낮|유지|조절)/,'네, 알겠어요.','목표 혈압은 130/80 미만입니다.'),
+ E('e_home','교육: 가정혈압 측정·기록',/(집|약국|가정|아침저녁).{0,12}(재|측정|기록|적어)|가정혈압|혈압.{0,6}(기록|적어)/,'집에 혈압계가 없는데... 약국에서라도 재서 적어 올게요.','집이나 약국에서 아침저녁으로 혈압을 재서 기록해 오세요.'),
+ E('e_warn','교육: 응급 증상 시 바로 내원',/응급실|바로.{0,8}(오세요|내원|병원)|119/,'네, 알겠어요.','심한 두통, 시야 이상, 가슴 통증, 한쪽 팔다리 힘 빠짐이 생기면 바로 응급실로 오세요.'),
+ STD.e_q(),STD.hh2(),
+  ],
+  required:['t_bp2','t_eye','t_exoph','t_mouth','t_thy','t_car','t_turgor','t_pulse','t_heart',...ABD,'t_edema','order'],
+  findings:{t_bp2:{find:'혈압계가 준비되어 있지 않아, 오늘 측정한 혈압 165/100으로 대신한다고 말합니다.'},t_renal:{find:'왼쪽 복부에서 잡음(bruit)이 들립니다.',flag:1,card:true,snd:'bruit'}},
+  examExtra:ABD_EXTRA,
+ },
+ tia:{
+  meta:{cc:'팔에 힘이 없어요',name:'나대성',extra:{records:'아니요, 구급차 타고 바로 와서 가져온 건 없어요.',companion:'아내랑 같이 구급차 타고 왔어요.',transport:'구급차 타고 왔어요.',elsewhere:'아니요, 바로 응급실로 왔어요.',ate:'점심 먹고 TV 보다가 그런 거예요.',worry:'아버지가 뇌경색으로 돌아가셔서, 혹시 저도 그런 건 아닌가 걱정돼요.'},look:{sex:'m',age:56,hair:'crop',hairColor:'#2f2a27',grey:.22,build:'heavy',top:'polo',topColor:'#6c7f8c',bottom:'#3f4a52'},pitch:.8,ttsVoice:'rounded',limit:12*60,
+   wait:'(응급실 진료 공간 의자에 앉아 기다리고 있습니다. 인사부터 시작하세요.)',
+   story:'점심 먹고 TV 보다가 갑자기 왼쪽 손가락에 힘이 안 들어가더니 왼팔 전체가 힘이 없었어요. 구급차에서 나아지기 시작해서 지금은 괜찮아요.',
+   nothing:'아니요, 그것 말고는 없어요.',
+   note:[['환자','나대성, 중년 남성, 택시기사'],['내원 이유','3시간 전 갑자기 왼쪽 팔에 힘이 없어져 구급차를 타고 응급실에 옴'],['활력징후','혈압 170/90 mmHg']]},
+  items:[
+ STD.intro(),STD.name('나대성입니다. 등록번호는 7654321이에요.'),
+ STD.cc('3시간 전에 갑자기 왼쪽 팔에 힘이 하나도 안 들어가서 구급차 타고 왔어요. 지금은 괜찮아졌어요.'),
+ STD.emp('네, 정말 깜짝 놀랐어요.','많이 놀라셨겠어요.'),
+ STD.other('팔 말고 다른 데는 괜찮았어요.',1),
+ STD.agenda('왼쪽 팔 힘빠짐 관련하여 10분 정도 면담하려는데 괜찮으신가요?'),STD.hh0(),
+ STD.onset('3시간 전, 1시쯤이요. 점심 먹고 거실에서 TV 보다가 그랬어요.','언제부터 팔에 힘이 빠지셨나요?',/마지막으로.{0,8}(정상|괜찮)|몇시쯤/),
+ STD.sudden('갑자기 그랬어요. 멀쩡하다가 순식간에요.'),
+ Q('situ','병력청취','O 발생 상황',/하다가|상황|뭐하고|뭐하시다|뭐하실때|무엇을하(고|시다|실때)|어떻게하다|뭘하(고|시다|실때)|그때.{0,4}(뭐|무엇)|당시.{0,6}(뭐|무엇|상황)/,'점심 먹고 아내랑 거실 소파에 앉아서 TV를 보고 있었어요. 손가락에 힘이 안 들어가서 보니까 왼팔 전체에 힘이 없더라고요. 아내가 바로 구급차를 불렀어요.','상황을 자세하게 설명해주시겠어요?'),
+ Q('loc','병력청취','L 시작 부위',/어디에?힘이?.{0,2}빠지|어디서부터|어디부터|어느부위|어디가먼저|어디.{0,4}(시작|먼저)|처음.{0,4}(어디|어느)/,'왼쪽 손가락부터 힘이 안 들어가더니 왼팔 전체로 퍼졌어요.','어디서부터 힘이 빠지기 시작했나요?'),
+ Q('side','병력청취','L 편측 / 양측, 다리 침범',/다른곳(은|도)?.{0,4}힘|한쪽(팔|만)|한팔|오른(쪽)?팔|반대쪽|양팔|양쪽팔|다리(나|도|는|에|쪽)|왼(쪽)?팔만/,'왼쪽 팔만 그랬어요. 다리나 오른쪽 팔은 괜찮았어요.','한쪽 팔에만 힘이 빠지셨나요? 다리나 오른쪽 팔은요?'),
+ Q('dur','병력청취','D 지속 시간 (지금도 있는지)',/계속|지속|얼마나(오래|있다|가)|몇분|지금도|지금까지|지금은.{0,4}(어떠|괜찮|힘)|아직도|돌아왔|회복/,'한 시간 반쯤 그러다가 구급차 안에서 나아지기 시작했고, 30분 전부터는 완전히 괜찮아요.','그때부터 지금까지 계속 힘이 빠져 있나요?'),
+ Q('course','병력청취','Co 점점 심해지는지',R(K.course,K.courseNot),'아니요, 구급차 타고 오면서 점점 나아지더니 지금은 다 괜찮아요.','처음보다 점점 심해졌나요?'),
+ STD.exp('팔에 힘이 빠진 건 처음이에요.'),
+ Q('c_open','병력청취','C 증상 양상 (열린 질문)',/증상.{0,6}자세히|자세히.{0,8}(말씀|설명|얘기|이야기)|어떤느낌|어떻게.{0,4}(힘이|불편|이상)|어떤식으로/,'손가락에 힘이 안 들어가더니 왼팔 전체가 힘이 하나도 없었어요. 저리거나 감각이 이상하진 않았고요.','증상에 대해서 자세히 말씀해주시겠어요?'),
+ Q('c_motor','병력청취','C 근력: 움직이기 어려운지',R(/움직이(는게|기|기가|시기|실수)?.{0,2}(힘들|어렵|어려우|불편|안)|못움직|못들|들어올리|들수|(?<!힘)들지|쥐(기|실|지|어지)|힘이?안들어가|마비/,/현재|지금/),'네, 팔을 들 수도 없고 뭘 쥐지도 못했어요.','힘이 빠진다는 게 움직이는 게 힘들다는 의미인가요?'),
+ Q('c_now','병력청취','C 현재 움직일 수 있는 정도',/(현재|지금).{0,8}(어느정도|움직|쓸수|들수)/,'지금은 다 돌아와서 평소처럼 움직여요.','현재는 어느 정도까지 움직이실 수 있나요?'),
+ Q('c_sens','병력청취','C 감각 이상',R(/감각|저리|저린|저렸|먹먹|무뎌|둔해|남의살|내몸이아닌|찌릿/,/따끔|팔다리|손발/),'아니요, 감각은 멀쩡했어요.','저리거나 감각이 떨어지진 않았나요?',{neg:1}),
+ Q('c_prox','병력청취','C 근위 / 원위',/가까운쪽|먼쪽|근위|원위|어깨쪽|손끝쪽|손쪽|위쪽.{0,4}아래쪽|팔뚝/,'손가락 쪽부터 시작했는데, 나중엔 어깨까지 팔 전체가 힘이 없었어요.','몸에 가까운 쪽과 먼 쪽 중에 어디가 더 심한가요?'),
+ Q('c_adl','병력청취','C 일상생활 지장',K.adl,'그때는 리모컨도 못 쥘 정도였는데, 지금은 괜찮아요.','일상생활에 지장이 가나요?'),
+ Q('f_fac','병력청취','F 나아지거나 심해지는 때',/나아지거나|심해지거나|좋아지거나|나빠지거나|어떨때|언제.{0,4}더|나아지는때|심해지는때|악화(되|시키)|완화|좋아지는때|(쉬|움직이)면.{0,4}(나아|심해|좋아)/,'딱히 그런 건 없었어요. 가만히 있었는데 저절로 좋아졌어요.','특별히 나아지거나 심해지는 때가 있나요?'),
+ Q('f_ex','병력청취','F 최근 심한 운동',/심한운동|무리한운동|무리하|과로|격하게|힘든일|운동을?(심하게|많이)/,'아니요, 무리한 건 없어요.','최근에 심한 운동을 하셨나요?',{neg:1}),
+ Q('f_eat','병력청취','F 최근 과식·과음',/과식|과음|많이드셨|많이먹|폭식|많이마/,'아니요, 점심도 평소처럼 먹었어요.','최근에 과식이나 과음하셨나요?',{neg:1}),
+ Q('a_sys','동반 증상','전신: 발열·오한·피로·체중변화',ANY(K.fever,K.sweat,K.fatigue,K.wt),NO,'열이 나거나 오한이 들진 않으세요? 피로하거나 체중이 줄진 않으셨나요?',{neg:1}),
+ Q('a_ha','동반 증상','신경: 두통',K.headache,'두통은 없어요.','두통은 없으셨나요?',{neg:1}),
+ Q('a_vis','동반 증상','신경: 시야장애',ANY(K.vision,/눈이?.{0,6}(안보|겹쳐|흐려|침침|깜깜)/),'아, 그러고 보니 오늘 아침에 오른쪽 눈이 30분 정도 안 보였다가 다시 보였어요.','시야가 흐려지거나 안 보이진 않으셨나요?'),
+ Q('a_gait','동반 증상','신경: 보행장애',R(K.gait,/걷어/),'걷는 건 괜찮았어요.','걷는 게 이상하진 않았나요?',{neg:1}),
+ Q('a_speech','동반 증상','신경: 구음장애',K.speech,'네, 그때 말이 좀 어눌했어요. 지금은 괜찮아요.','말하는 게 이상하진 않았나요?'),
+ Q('a_void','동반 증상','신경: 배뇨·배변장애',/대변|소변|오줌|배뇨|배변|화장실|(?<![가-힣])변(을|이|보)/,'대소변은 괜찮아요.','대변이나 소변 보는 게 불편하진 않으신가요?',{neg:1}),
+ Q('a_gbs','동반 증상','길랑바레: 최근 감기·예방접종',/감기|예방접종|백신|주사맞|독감/,'아니요, 감기도 안 걸렸고 접종한 것도 없어요.','최근에 감기에 걸리셨거나 예방접종 하셨나요?',{neg:1}),
+ Q('a_thy','동반 증상','갑상샘: 더위 불내성·두근거림',ANY(K.heat,K.palp,/설사/),NO,'더위를 이전보다 참기 어렵진 않으세요?',{neg:1}),
+ Q('a_mg','동반 증상','중증근무력증: 안검하수·복시',/눈꺼풀|쳐지|처지|복시|겹쳐|두개로보|둘로/,'아니요, 눈꺼풀은 괜찮아요.','눈꺼풀이 처지거나 겹쳐 보이진 않으시나요?',{neg:1}),
+ Q('a_dmn','동반 증상','당뇨병성 신경병증: 저림·따끔거림',/따끔|(팔다리|손발|발)이?.{0,2}(저리|저려|저린)|화끈|찌릿찌릿/,'아니요, 저리거나 따끔거리진 않아요.','팔다리가 저리거나 따끔거리진 않으신가요?',{neg:1}),
+ Q('a_disc','동반 증상','디스크: 목·허리 통증',/허리|목.{0,4}(통증|아프|아파|결리)|방사통|디스크|척추/,'허리는 원래 디스크가 있어서 가끔 아파요. 요즘 더 심해진 건 아니고, 목은 괜찮아요.','목이나 허리에 통증이 있진 않으세요?'),
+ Q('a_myo','동반 증상','염증성 근병증: 눈 주위 홍반·손등 발진',/보라색|자주색|홍반|발진|손등|눈주위.{0,4}(붉|빨)/,NO,'양쪽 눈 주위가 보라색으로 변하거나 손등에 발진이 생기진 않았나요?',{neg:1}),
+ Q('event','과거력·사회력','E 최근 건강검진',K.event,'1년 전쯤 받았어요. 혈압이랑 혈당 잘 관리하라는 말 말고는 특별한 건 없었어요.','건강검진은 최근에 언제 하셨어요? 그때 들었던 이상 소견 있나요?'),
+ Q('surg','과거력·사회력','외: 머리 수술·외상',ANY(K.surg,/머리.{0,4}(다치|부딪|맞)/),'머리든 어디든 수술하거나 다친 적은 없어요.','머리 쪽 수술 받으셨거나 다친 적 없으신가요?'),
+ STD.pmh('고혈압이랑 당뇨가 있어요. 당뇨는 인슐린 맞고 있고, 당뇨 합병증 검사에서 이상이 있다고 했어요. 지방간도 있고, 허리 디스크도 있어요.',/고혈압|당뇨/),
+ Q('meds','과거력·사회력','약: 복용 약물·순응도',R(ANY(K.meds,/약잘|인슐린|혈압약|빼먹|꼬박꼬박|약.{0,4}거르/),ANY(K.ADVICE,/알레르기|알러지/)),'혈압약이랑 당뇨약 먹고 인슐린 맞고 있어요. 혈압약은 하루도 안 빼먹고 꼬박꼬박 먹어요. 아스피린 같은 건 안 먹어요.','현재 복용하시는 약이 있나요? 약 잘 드시나요?'),
+ STD.job('택시 운전해요.'),STD.stress('스트레스는 그냥 보통이에요.'),
+ STD.sub('술은 일주일에 세 번 정도, 맥주 한 병씩 마셔요.','담배는 하루 한 갑씩 29년 넘게 피웠어요.','커피는 하루 한 잔 정도 마셔요.',/과음|과식|많이드신적/),
+ Object.assign(STD.diet('식사는 그냥 평범하게 해요.',/음식|짜게|싱겁/),{m:R(ANY(K.diet,/음식|짜게|싱겁/),/삼키|사레/)}),STD.exer('운동은 따로 안 해요.'),
+ Q('fam','과거력·사회력','가: 가족력 (뇌졸중·신경계)',ANY(K.fam,/뇌졸중|신경계|중풍|뇌경색|있으신분|계신분/),'아버지가 뇌경색으로 66세에 돌아가셨어요.','가족 중 뇌졸중이나 신경계 질환 있는 분 없으신가요?'),
+ STD.age('쉰여섯이에요.'),
+ Q('conscious','병력청취','응급 확인: 의식 소실·호흡곤란',/의식|정신(을|이)?.{0,4}(잃|없|멀쩡|괜찮)|기절|쓰러|숨쉬기|숨이?.{0,2}(차|막)/,'정신은 멀쩡했어요. 숨쉬는 것도 괜찮았어요.','그때 의식을 잃거나 숨쉬기 힘들진 않으셨나요?'),
+ Q('ctrl','과거력·사회력','과: 혈압·혈당 조절 정도',/조절(은|이|는)?.{0,6}(잘|되|안)|잘조절|혈압이?.{0,4}(잘|안).{0,2}떨어/,'약은 꼬박꼬박 먹는데 혈압이 잘 안 떨어져요.','혈압과 혈당 조절은 잘 되고 계셨나요?'),
+ Q('a_mem','동반 증상','신경: 기억력 저하',/기억(력|을|이)|건망/,'기억력은 괜찮아요.','기억력이 떨어지진 않으셨나요?',{neg:1}),
+ STD.msum(),
+ STD.hh1(),STD.consent(),STD.vs('네, 혈압이 높게 나왔네요.','오늘 측정한 활력징후는 혈압이 170/90으로 높게 나오셨네요.'),
+ STD.e_emp('협조해주셔서 감사합니다. 갑자기 팔에 힘이 빠지셔서 많이 놀라셨겠어요.',t=>/놀라|걱정/.test(t)?'네, 정말 놀랐어요.':'네, 괜찮았어요.'),
+ STD.e_sum('정리해보자면, 3시간 전에 갑자기 왼쪽 팔에 힘이 빠졌다가 지금은 괜찮아지셨어요. 맞으신가요?'),
+ E('e_dx','추정 진단: 일과성 허혈 발작',t=>/일과성|허혈|미니뇌졸중|뇌혈관.{0,10}(막|좁)|tia|일시적으로.{0,8}막/.test(t)&&SUS.test(t),
+  '일과성 허혈 발작이요? 제가 택시기사라서 걱정돼요.','뇌혈관이 일시적으로 막혔다가 증상이 사라진 일과성 허혈 발작이 가장 의심됩니다.',{ans2:'네, 알겠습니다.'}),
+ E('e_ddx','감별: 근육·신경 이상',/근육|신경.{0,4}(이상|문제|질환)|다른원인|그외에도|말초/,null,'팔에 힘이 빠지는 원인은 근육이나 신경 이상일 수도 있습니다.'),
+ E('e_ct','검사: 뇌 CT',/ct|씨티|시티/,'네, 검사 받을게요.','정확한 진단을 위해 뇌 CT를 확인하겠습니다.'),
+ E('e_mri','검사: 뇌 MRI',/mri|엠알아이|자기공명/,'네, 검사 받을게요.','뇌 MRI도 확인하겠습니다.'),
+ E('e_med','치료: 항혈전제 (항응고제·항혈소판제)',/항응고|항혈소판|아스피린|혈전|피를?묽|(?<!커)피가?.{0,4}(굳|뭉)/,'네, 약은 꼭 챙겨 먹을게요.','진단이 되면 항응고제(항혈전제)를 복용하셔야 합니다.'),
+ E('e_ctrl','치료: 고혈압·당뇨 관리',/(고혈압|당뇨|혈당|기저질환|지병).{0,12}(관리|조절)|혈압.{0,4}관리|(관리|조절).{0,6}(고혈압|당뇨|혈당)/,'혈압이랑 당뇨도 더 신경 쓸게요.','현재 고혈압, 당뇨 잘 관리해주셔야 합니다.'),
+ E('e_bpmed','치료: 혈압약 변경 (심장내과 협진)',/혈압약|심장내과|협진|약.{0,6}(바꾸|교체|변경|조정)|순환기/,
+  t=>/심장내과|협진|바꾸|교체|변경|조정|순환기/.test(t)?'네, 약을 바꿔서라도 혈압이 잘 조절되면 좋겠어요.':'네, 혈압약은 하루도 안 빼먹고 먹는데도 혈압이 높게 나와요.','혈압 조절이 잘 안 되고 있어서 심장내과에 약을 바꾸는 게 좋을지 협진 요청하겠습니다.'),
+ E('e_smoke','교육: 금연',/금연|(담배|흡연).{0,8}(끊|줄|피|삼가|그만|안)/,'담배를 오래 피워서 쉽진 않겠지만 끊어 볼게요.','뇌혈관 질환 예방을 위해 금연 꼭 해주셔야 합니다.'),
+ E('e_alc','교육: 금주',/금주|((?<![수시기미예입마])술|음주).{0,8}(끊|줄|피|삼가|그만|자제)/,'술도 끊어 볼게요.','금주도 꼭 해주셔야 합니다.'),
+ E('e_ex','교육: 규칙적인 운동',K.exer,null,'평소 운동도 규칙적으로 챙겨주셔야 합니다.'),
+ E('e_vasc','검사: 뇌·목 혈관 검사 (MRA·CTA·경동맥 초음파)',/혈관(검사|촬영|조영)|목.{0,4}혈관|경동맥|목동맥.{0,6}(초음파|검사)|mra|cta/,'네, 검사 받을게요.','뇌와 목 혈관 검사(경동맥 초음파, MRA/CTA)를 하겠습니다.'),
+ E('e_ecg','검사: 심전도·심장초음파',/심전도|심장초음파|심장검사/,'네.','심전도와 심장초음파도 하겠습니다.'),
+ E('e_blood','검사: 혈액검사',/혈액검사|피검사|채혈/,'네.','혈액검사도 하겠습니다.'),
+ E('e_admit','치료: 입원 권유',/입원/,'입원까지 해야 하나요... 네, 알겠습니다.','지금은 뇌경색 위험이 높은 시기라 입원해서 검사와 치료를 받으시는 게 안전합니다.'),
+ E('e_drive','교육: 결과 나올 때까지 운전 쉬기',/운전/,'생계가 걸린 일이라 걱정되지만... 알겠습니다.','검사 결과가 나올 때까지는 운전을 쉬시고, 다시 시작할 시기는 결과를 보고 같이 정해요.'),
+ E('e_cea','치료: 목동맥 협착 시 혈관 넓히는 수술·스텐트',/스텐트|내막절제|넓히는(수술|시술)|혈관을?넓/,'네.','목동맥이 많이 좁아져 있으면 혈관을 넓히는 수술이나 스텐트 시술을 고려합니다.'),
+ E('e_119','교육: 재발 시 바로 119',/119|응급실|바로.{0,8}(오세요|오셔야|병원)|시작된시각|빨리오실/,'네, 바로 119 부를게요.','다시 한쪽 팔다리에 힘이 빠지거나, 말이 어눌해지거나, 한쪽 눈이 안 보이면 바로 119를 불러 응급실로 오세요.'),
+ STD.e_q(),STD.hh2(),
+  ],
+  required:['t_eye','t_mouth','t_pupil','t_eom','t_vf','t_fsens','t_fmot','t_thy','t_car','t_ftn','t_romberg','t_tandem','t_drift','t_apow','t_asens','t_lpow','t_lsens','t_adtr','t_ldtr','t_babinski','t_mening'],
+  findings:{},
+  examExtra:{},
+ },
+ lipid:{
+  meta:{cc:'콜레스테롤이 높아요',name:'박정숙',extra:{records:'네, 여기 결과지 있어요. LDL이 198이고 나머지는 괜찮다고 했어요.',transport:'차 몰고 왔어요.',elsewhere:'건강검진 받은 병원 말고는 안 가 봤어요.',worry:'남동생처럼 심장에 문제가 생길까 봐 걱정돼요.'},look:{sex:'f',age:65,hair:'perm',hairColor:'#3a302b',grey:.75,build:'thin',top:'polo',topColor:'#5e8c6e',bottom:'#e3ddd2',skin:'#f0cdb2'},pitch:.95,ttsVoice:'airy',limit:12*60,
+   wait:'(진료실 의자에 앉아 기다리고 있습니다. 인사부터 시작하세요.)',
+   story:'건강검진에서 나쁜 콜레스테롤이 198이라고 나왔어요. 10년 전부터 조금씩 높았는데 약은 안 먹었어요. 아픈 데는 없어요.',
+   nothing:'아니요, 그것 말고는 없어요.',
+   note:[['환자','박정숙, 65세 여성, 골프 강사'],['내원 이유','건강검진에서 콜레스테롤 수치가 높게 나옴 (LDL 198 mg/dL)'],['활력징후','모두 정상']]},
+  items:[
+ STD.intro(),STD.name('박정숙이에요. 등록번호는 2345678이에요.'),
+ STD.cc('건강검진에서 콜레스테롤 수치가 높게 나와서 왔어요.'),
+ STD.emp('네, 좀 걱정이 돼요.','콜레스테롤 수치가 높아서 많이 놀라셨겠어요.'),
+ STD.other('다른 불편한 건 없어요.',1),STD.agenda('콜레스테롤 관련하여 10분 정도 면담하려는데 괜찮으신가요?'),STD.hh0(),
+ Q('o_when','병력청취','O 검사 시기',R(/언제.{0,14}(알게|알았|들으|들었)|검사.{0,6}(언제|며칠|얼마나)|언제.{0,8}(검사|검진|받으|받았|하셨|했)|검진.{0,6}(언제|며칠)|피검사.{0,4}언제/,/최근에|소견|이전검진|예전검진/),'최근에 받은 건강검진에서 했어요.','검사 언제 하셨나요?'),
+ Q('l_value','병력청취','L 검사 결과 확인 (LDL 198)',R(/결과|다른수치|수치가?.{0,6}(보여|확인|어떻|얼마|몇)|ldl|엘디엘|나쁜콜레스테롤|콜레스테롤.{0,4}(얼마|몇)|검사지|결과지/,/예전|이전|건강검진결과|활력|바이탈/),'네, 여기 있어요. LDL이 198이라고 하더라고요.','검사 결과 보여주시겠어요? LDL이 198로 정상 100보다 높네요.',{card:{where:'타원 건강검진 결과지',text:'LDL 콜레스테롤 198 mg/dL (높음). 그 외 검사 수치는 모두 정상.'}}),
+ Q('l_fast','병력청취','L 측정 상황 (공복, 과음·과식)',/공복|금식|굶|과음|과식|빈속|아침.{0,4}(안|거르)|전날.{0,8}(드셨|먹|술|마시)/,'네, 전날 저녁부터 굶고 갔어요. 전날 과음이나 과식도 안 했어요.','검사할 때 공복 상태로 측정하셨나요?'),
+ Q('course','병력청취','Co 점점 심해지는지',R(ANY(K.course,/올랐|오르|올라가|올라갔|높아지|높아졌/),/(으|하|드시|마시|먹으)면/),'네, 10년 전 건강검진 때부터 계속 조금씩 오르고 있어요.','이전에 검사했을 때보다 수치가 올랐나요?'),
+ Q('exp','병력청취','Ex 이전에도 높았는지',ANY(K.exp,/높게나온적|높다는(얘기|말)|높았던적|높다고.{0,4}(들|하)/),'네, 몇 년 전 검사에서도 높다고 했어요.','이전에도 콜레스테롤 수치가 높게 나온 적이 있었나요?'),
+ Q('ex_med','병력청취','Ex 이전 치료 (약 복용)',R(/약은?따로|약.{0,6}(안드|안먹|안받|처방.{0,4}(받|안))|치료.{0,4}(받|하셨|안)|고지혈증약|콜레스테롤약|약을?.{0,4}(드신|드셔본|먹어본|복용하신)적|진료를?.{0,4}받/,/현재|지금|요즘/),'네, 약은 따로 안 먹었어요.','약은 따로 안 드셨나요?'),
+ Q('char','병력청취','C 키·몸무게·허리둘레',R(/키(와|랑|가|는|도|좀|몇)|몸무게|허리둘레|허리.{0,2}(사이즈|치수)|체중이?(얼마|어떻게|몇)|신장이?(얼마|어떻게|몇)/,/(체중|몸무게).{0,4}(줄|빠|늘|변|감소|증가)|살이/),'키는 160이고 몸무게는 60킬로예요. 허리둘레는 81이에요.','키랑 몸무게가 어떻게 되세요? 허리둘레는 측정하셨나요?'),
+ Q('a_brain','동반 증상','뇌: 어지러움·팔다리 힘빠짐',ANY(K.dizzy,/힘이?(빠|없)|힘빠|마비|어눌/),NO,'어지럽거나 팔다리에 힘이 빠지진 않으신가요?',{neg:1}),
+ Q('a_eye','동반 증상','눈: 시야장애·시력저하',K.vision,'아니요, 눈은 잘 보여요.','눈이 잘 안 보이거나 시력이 떨어지진 않으셨나요?',{neg:1}),
+ Q('a_heart','동반 증상','심장: 흉통·두근거림·호흡곤란',ANY(K.chest,K.palp,K.dyspnea),NO,'두근거리거나 흉통이 있거나 숨이 차진 않으세요?',{neg:1}),
+ Q('a_kidney','동반 증상','신장: 소변량 변화·거품뇨',R(ANY(K.urineAmt,/거품|소변|오줌|몸이?.{0,2}(붓|부었|부어)|부종/),/화장실을?자주|자주.{0,4}(가|보)/),'아니요, 소변은 평소랑 같아요.','소변량이 줄거나 늘진 않으셨나요? 거품이 보이진 않나요?',{neg:1}),
+ Q('a_sleep','동반 증상','수면무호흡: 코골이·낮 졸림',/코골|코를?.{0,4}(골|고)|낮에.{0,4}(졸|피곤|잠)|수면무호흡|졸리|졸음|숨을?멈/,'아니요, 코는 안 골아요.','잘 때 코골이가 심하신가요?',{neg:1}),
+ Q('a_hypo','동반 증상','갑상샘저하: 추위·체중증가·변비',ANY(K.coldInt,/(체중|몸무게).{0,4}(늘|증가|변화|변하|찌|쪘)|살이?(찌|쪘)/,/변비|변을?(잘)?못|변보기(가)?힘/),'추위는 안 타요. 체중은 5년 사이에 3~4킬로 정도 늘었어요. 변비는 없어요.','이전보다 추위를 더 타진 않으세요? 체중이 최근에 증가하진 않았나요?'),
+ Q('a_xan','동반 증상','가족성: 황색종 (노란 덩이)',/노란|노랗|황색종|결절|덩이|덩어리|혹(이|같|처럼|있|생)|튀어나온/,'아니요, 그런 건 못 봤어요.','팔꿈치나 발목 주변에 노란색 덩이나 결절이 생기진 않으셨나요?',{neg:1}),
+ Q('a_liver','동반 증상','담즙정체: 황달',/황달|(눈|피부)(이|가)?.{0,4}노랗/,'아니요, 그런 건 없어요.','눈이나 피부가 노랗게 되진 않았나요?',{neg:1}),
+ Q('a_fat','동반 증상','전신: 피로',K.fatigue,'피곤한 건 별로 없어요.','많이 피곤하진 않으세요?',{neg:1}),
+ Q('a_cush','동반 증상','쿠싱: 자색선조·moon face',/보라색|자주색|자색|선조|튼살|얼굴이?.{0,6}(붓|둥글|부었|커|동그)|달덩이|문페이스|멍이?.{0,4}(잘|쉽게|자주)/,NO,'배에 보라색 선이 생기거나 얼굴이 붓진 않으신가요?',{neg:1}),
+ Q('a_dm','동반 증상','당뇨: 다음·다뇨·다갈',ANY(K.thirst,/화장실을?자주|(소변|오줌).{0,4}자주|다뇨|다음|다갈|단게.{0,4}(당기|땡)/),'아니요, 물을 많이 마시거나 화장실을 자주 가진 않아요.','이전보다 물을 많이 드시거나 화장실을 자주 가진 않으세요?',{neg:1}),
+ STD.event('이전 검진에서는 콜레스테롤 말고는 이상 없다고 했어요.'),
+ STD.surg('수술이나 입원한 적 없어요.'),
+ STD.pmh('진단받은 병은 없어요.',/당뇨|간염|고혈압|심장/),
+ Q('meds','과거력·사회력','약: 복용 약물',R(ANY(K.meds,/영양제|호르몬|피임약|스테로이드|건강식품/),ANY(K.ADVICE,/콜레스테롤약|고지혈증약|콜레스테롤.{0,2}약/)),'갱년기 영양제 하나 먹고 있어요.','현재 복용하시는 약이 있나요?'),
+ STD.job('골프 강사예요.'),STD.stress('스트레스는 별로 없어요.'),
+ STD.sub('맥주를 일주일에 대여섯 번, 한두 병씩 마셔요.','담배는 안 피워요.','커피는 하루 한 잔 마셔요.',/전날|과음/),
+ STD.diet('밥이나 면 같은 탄수화물이랑 기름진 음식을 좋아하고, 외식을 자주 해요. 간식은 안 먹어요.',/기름|탄수화물|외식|간식|음식|짜게|고기/),
+ STD.exer('골프 가르치면서 움직이는 것 말고 따로 운동은 안 해요.'),
+ Object.assign(STD.fam('남동생이 1년 전에 심장 혈관에 스텐트 시술을 받았어요.','가족 중 기저질환이나 심장, 뇌 쪽 질환 있으신 분 없으신가요?'),{m:R(ANY(K.fam,/있으신분|계신분|분은요|비슷한.{0,10}분|몇살(에|때)/))}),
+ Q('meno','과거력·사회력','여: 폐경',/폐경|생리|월경|갱년기/,'네, 폐경했어요.','정확한 진단을 위해 필요한 질문인데, 폐경하셨나요?'),
+ STD.age('예순다섯이에요.'),
+ STD.msum(),
+ STD.hh1(),STD.consent(),STD.vs('네.','오늘 측정한 활력징후는 모두 정상입니다.'),
+ STD.e_emp('협조해주셔서 감사합니다. 콜레스테롤 수치가 높게 나와서 걱정 많으셨겠어요.'),
+ STD.e_sum('정리해보면, 10년 전부터 콜레스테롤 수치가 점점 오르고 있는데 약은 드시지 않으셨네요. 맞으신가요?'),
+ E('e_dx','추정 진단: 일차성 고콜레스테롤혈증',t=>/콜레스테롤혈증|고지혈증|이상지질혈증|콜레스테롤.{0,6}(높은병|질환)/.test(t)&&SUS.test(t),'그렇군요. 증상이 없어도 그렇게 될 수 있군요.','현재 가장 의심되는 진단은 일차성 고콜레스테롤혈증입니다.'),
+ E('e_comp','설명: 혈관 합병증 (심근경색·뇌졸중)',/심근경색|뇌졸중|중풍|심장마비|동맥경화|혈관이?.{0,4}(좁|막|딱딱|굳)|혈관.{0,4}(쌓|붙)/,'동생처럼 될까 봐 걱정되네요.','LDL이 많아지면 혈관이 좁아지고 딱딱해져 심근경색이나 뇌졸중이 생길 수 있습니다.'),
+ E('e_blood','검사: 혈액검사',/혈액검사|피검사|채혈|피를?뽑|간기능|콩팥기능|신기능|갑상(샘|선)기능|혈당|공복.{0,8}(다시|재)|다시확인/,(t,done)=>done.has('e_med')||/스타틴|약을/.test(t)?'네, 검사 받을게요.':'네. 그럼 약을 먹어야 하나요?','혈액검사를 진행하려고 합니다.'),
+ E('e_ct','검사: 복부 CT',/ct|씨티|시티|복부영상|단층촬영/,'네, 검사 받을게요.','다른 원인 감별을 위해 복부 CT도 진행하려고 합니다.'),
+ E('e_med','치료: 스타틴 (LDL 130 미만 목표)',/스타틴|지질강하|콜레스테롤.{0,4}(약|낮추는)|130|백삼십|약물치료|약을?.{0,4}시작/,'약을 계속 먹어야 하는 건가요? 그래도 먹어 볼게요.','나이와 가족력을 고려해 LDL 130 미만을 목표로 스타틴을 복용하겠습니다.'),
+ E('e_fu','정기 추적 검사',R(/정기|추적|주기적|다시.{0,6}(검사|확인|재)|몇(달|개월)(마다|뒤|후)|(달|개월|주)(뒤|후)/,/공복|간기능|혈당|갑상|콩팥|소변검사/),'네, 알겠습니다.','약을 드시면서 수치를 정기적으로 추적 관찰하겠습니다.'),
+ E('e_diet','교육: 식습관 개선 (기름진 음식·탄수화물 줄이기)',/(기름|탄수화물|식습관|음식|외식|밥|면|튀김|고기).{0,12}(줄|개선|조절|피|바꾸|덜)|식이요법|식단조절|(채소|현미|생선|잡곡).{0,10}(드세요|드시|드셔|위주)/,'외식을 줄이고 조심해 볼게요.','기름진 음식, 탄수화물은 줄여주세요.'),
+ E('e_ex','교육: 꾸준한 운동',K.exer,null,'꾸준히 운동도 해주세요.'),
+ E('e_side','설명: 스타틴 부작용 (근육통·간수치, 갈색 소변)',/부작용|근육통|근육이?.{0,2}아프|간수치|갈색/,'네, 이상하면 바로 말씀드릴게요.','드물게 근육통이나 간 수치 상승이 생길 수 있어서, 근육이 아프거나 소변이 갈색이면 바로 알려 주세요.'),
+ E('e_alc','교육: 절주',/(술|음주|맥주).{0,14}(줄|끊|삼가|자제|이하|이내)|절주|금주/,'술을 줄이기가 쉽진 않겠지만 노력해 볼게요.','술은 주 1~2회, 한 번에 1~2잔 이하로 줄이세요.'),
+ E('e_warn','교육: 가슴 통증·마비 시 바로 응급실',/응급실|바로.{0,8}(오세요|내원|병원)|119/,'네, 알겠어요.','가슴 통증이나 한쪽 마비가 생기면 바로 응급실로 오세요.'),
+ STD.e_q(),STD.hh2(),
+  ],
+  required:['t_eye','t_scl','t_xan_eye','t_arcus','t_mouth','t_thy','t_car','t_turgor','t_xan_hand','t_edema','t_xan_ach','t_heart',...ABD,'order'],
+  findings:{},
+  examExtra:ABD_EXTRA,
+ },
+ rhin:{
+  meta:{cc:'콧물',name:'이준호',extra:{home:'열은 재 봤는데 없었어요.',elsewhere:'아니요, 병원은 여기가 처음이고 약국 약도 안 먹었어요.',worry:'감기가 왜 이렇게 안 낫나 싶어요.'},look:{sex:'m',age:34,hair:'side',hairColor:'#231d1a',glasses:true,top:'collar',topColor:'#5f7f9e',bottom:'#3a3f48'},pitch:.9,ttsVoice:'rounded',limit:12*60,
+   wait:'(진료실 의자에 앉아 코를 훌쩍이며 기다리고 있습니다. 인사부터 시작하세요.)',
+   story:'여행 다녀온 뒤부터 맑은 콧물이 나다가 열흘 전부터 누렇고 끈적해졌어요. 기침이랑 가래도 있고, 오른쪽 볼이랑 이마가 아파요.',
+   nothing:'아니요, 그것 말고는 없어요.',
+   note:[['환자','이준호, 34세 남성'],['내원 이유','2주 전부터 콧물이 남'],['활력징후','모두 정상']]},
+  items:[
+ STD.intro(),STD.name('이준호입니다. 등록번호는 4567890이에요.'),
+ STD.cc('2주 전쯤부터 콧물이 계속 나서 왔어요.'),
+ Q('tissue','도입','휴지 챙겨 드리기 (계속 훌쩍임)',/휴지|티슈/,'네, 감사합니다.','(휴지를 건네며) 휴지 여기 있습니다. 괜찮으세요?'),
+ STD.emp('네, 코를 계속 풀어야 해서 불편해요.','콧물 때문에 많이 불편하셨겠어요.'),
+ STD.other('기침이랑 가래도 좀 있어요.'),STD.agenda('콧물 관련하여 10분 정도 면담하려는데 괜찮으신가요?'),STD.hh0(),
+ STD.onset('15일 전에 여행 다녀온 뒤부터 맑은 콧물이 나기 시작했어요.','언제부터 콧물이 나왔나요?'),
+ STD.sudden('여행 다녀와서 갑자기 나기 시작했어요.'),
+ Q('side','병력청취','L 한쪽 / 양쪽',/양쪽|한쪽|오른쪽코|왼쪽코|양(쪽)?콧구멍|어느쪽|두쪽|코한쪽/,'네, 양쪽 다 나와요.','양쪽 코에서 나오나요?'),
+ Q('dur','병력청취','D 지속',/계속|지속|쭉|내내|멈추지|안멈/,'네, 2주 넘게 계속 나요.','2주 전부터 계속 지속되나요?'),
+ Q('freq','병력청취','D 하루 중 빈도',/하루중.{0,6}(언제|어느때)|얼마나자주|자주(나|흐르)|하루에.{0,6}(몇|얼마|자주)|몇번(이나|정도|씩)|빈도|수시로/,'거의 하루 종일 나서 휴지를 계속 써요.','하루에 얼마나 자주 나오나요?'),
+ STD.course('네, 처음엔 맑은 콧물이었는데 10일 전부터 노랗고 끈적해지고 기침도 나요.'),
+ STD.exp('봄마다 꽃가루 때문에 콧물이 심했던 적이 있는데, 그때는 알레르기 약 먹고 좋아졌어요. 약 이름은 기억이 안 나요.','이전에도 이런 경험이 있었나요?'),
+ Q('c_char','병력청취','C 양상: 색·점도·양',/양상|색(이|은|깔)|무슨색|어떤색|점도|끈적|묽|맑|누런|노란|양은|(?<!고)양이|얼마나나|어떤콧물|콧물이?어떻/,'노랗고 끈적해요. 양은 꽤 많아요.','콧물의 색이나 점도가 어떤가요? 양은 어느 정도 되나요?'),
+ Q('c_smell','병력청취','C 냄새·피 섞임',R(/냄새|(?<!커)피가|(?<!커)피섞|(?<!커)피도|(?<!커)피는|혈|코피|빨간/,/충혈/),'아니요, 냄새나 피는 없어요.','냄새가 나거나 피가 섞이진 않나요?',{neg:1}),
+ STD.adl('네, 계속 코를 풀어야 해서 일할 때 불편해요.'),
+ Q('a_sneeze','동반 증상','알레르기: 재채기·가려움',/재채기|에취|간지|가려|가렵/,'재채기는 자주 해요. 가렵진 않아요.','재채기나 간지러움은 없나요?'),
+ Q('a_sinus','동반 증상','부비동: 얼굴 통증·두통',R(ANY(K.headache,/얼굴.{0,6}(통증|아프|아파|눌리)|(?<![가-힣])볼(이|쪽|에)|광대|이마|눈밑|부비동|코옆/),/진단|앓/),'오른쪽 볼이 아프고, 앞머리랑 이마 쪽 두통이 하루에 세 번 정도 있어요.','얼굴 쪽 통증이나 두통은 없으신가요?'),
+ Q('a_uri','동반 증상','상기도: 코막힘·기침·가래·후비루',ANY(K.cough,K.throat,/코막|코가막|코가?(답답|맹맹)|목뒤|넘어가|후비루|목에.{0,4}(걸리|넘어)/),'네, 코도 막히고 기침이랑 가래도 있어요. 코가 목 뒤로 넘어가는 느낌도 들어요. 목은 안 아파요.','코막힘, 기침, 가래 있으신가요? 코가 목 뒤로 넘어가는 느낌이 드나요?'),
+ Q('a_asthma','동반 증상','천식: 쌕쌕거림·호흡곤란',ANY(K.dyspnea,/쌕쌕|쌔액|휘파람|그르렁/),'아니요, 숨은 괜찮아요.','쌕쌕거림이나 숨이 차진 않으세요?',{neg:1}),
+ Q('a_sys','동반 증상','전신: 발열·오한·야간발한',ANY(K.fever,K.sweat,K.fatigue,/체중.{0,6}(변|줄|늘|빠)/),NO,'열이 나거나 오한이 들진 않으세요?',{neg:1}),
+ Q('f_cold','병력청취','F 최근 감기',/감기|몸살|독감|계기/,'여행 다녀와서 처음엔 감기인 줄 알았어요.','최근에 감기에 걸리셨나요?'),
+ Q('f_season','병력청취','F 계절·장소',/계절|장소|(?<![가-힣])봄|환절기|특정(한)?(곳|때)|어디(에|서)있을때|꽃가루/,'봄만 되면 심해지는 편이에요.','심해지는 계절이나 장소가 있나요?'),
+ Q('f_pet','병력청취','F 반려동물',/반려|동물|강아지|고양이|애완|개를?키|개키/,'아니요, 안 키워요.','반려동물 키우시나요?',{neg:1}),
+ Q('f_air','병력청취','F 찬바람·야간·자세',R(/찬바람|찬공기|추운곳|야간|밤에|저녁에|누우|누웠|자세|잘때|주무실때|(좋아지|나아지|심해지|나빠지)는때/,/땀|주무셨|잤|잠은/),'찬바람은 상관없는데, 밤에 누우면 코가 더 막혀요.','찬바람이 불거나 야간에 심해지나요?'),
+ Q('f_food','병력청취','F 뜨겁거나 매운 음식',/뜨거운|매운|맵|자극적|음식(을|먹).{0,6}(심해|나|후)/,'아니요, 음식은 상관없어요.','뜨겁거나 매운 음식을 먹으면 심해지나요?',{neg:1}),
+ STD.event('건강검진은 받아본 적이 없어요. 예방접종은 어릴 때 맞은 것만 맞았어요.',/예방접종|백신|독감주사/),
+ STD.surg('수술하거나 다친 적은 없어요.','머리나 코 쪽 수술 받으셨거나 다친 적 없으신가요?'),
+ STD.pmh('진단받은 병은 없어요. 아토피나 천식, 알레르기 진단도 받은 적 없어요.',/아토피|천식|알레르기|비염/),
+ STD.meds('지금 먹는 약은 없어요. 예전에 꽃가루 알레르기 약 먹고 좋아졌는데 이름은 몰라요. 코에 뿌리는 약도 안 써요.',/코.{0,4}(스프레이|뿌리)|감기약|비염약/),
+ STD.job('회사원이에요.'),STD.stress('스트레스는 별로 없어요.'),
+ STD.sub('술은 거의 안 마셔요.','담배는 안 피워요.','커피는 하루 한 잔 마셔요.'),
+ Q('env','과거력·사회력','사: 집 환경 (건조·먼지)',/건조|먼지|환경|습도|곰팡|청소|진드기|집이?.{0,6}(어떠|어때)/,'특별히 그렇진 않아요.','집이 건조하거나 먼지가 많은 환경인가요?'),
+ STD.fam('어머니가 기관지염이 있으세요. 알레르기나 아토피 있는 사람은 없어요.','가족 중 같은 증상이나 알레르기, 아토피 있으신 분 없으신가요?'),
+ STD.age('서른넷이에요.'),
+ Q('a_orbit','동반 증상','안와 합병증: 눈 주위 붓기·통증',/눈주위|눈두덩|눈이?.{0,2}(붓|부었)/,'아니요, 눈 주위는 괜찮아요.','눈 주위가 붓거나 아프지는 않나요?',{neg:1}),
+ Q('a_ear','동반 증상','귀: 먹먹함·귀 통증',/귀(가|는|도)?.{0,6}(먹먹|아프|아파|막힌|울려|안들)|이충만|이명/,'아니요, 귀는 괜찮아요.','귀가 먹먹하거나 아프지는 않으세요?',{neg:1}),
+ Q('a_gerd','동반 증상','역류: 속쓰림·신물',/속쓰림|속이?쓰리|신물|위산|역류/,'아니요, 속쓰림은 없어요.','속쓰림이나 신물이 넘어오지는 않나요?',{neg:1}),
+ {id:'a_snore',m:R(/코(를|는)?.{0,4}(골|고세)|코골이|낮에.{0,6}졸/),ans:'아니요, 코는 안 골아요.'},
+ STD.msum(),
+ STD.hh1(),STD.consent(),STD.vs('네.','오늘 측정한 활력징후는 정상입니다.'),
+ STD.e_emp('협조해주셔서 감사합니다. 콧물 때문에 힘드셨겠어요.'),
+ STD.e_sum('정리해보면, 15일 전부터 양쪽 콧물이 나고 10일 전부터 노랗고 끈적해졌네요. 맞으신가요?'),
+ E('e_dx','추정 진단: 급성 부비동염',t=>/부비동염|축농증|부비동에?염증/.test(t)&&SUS.test(t),null,'급성 부비동염이 가장 의심됩니다.'),
+ E('e_dx2','추정 진단: 알레르기 비염',t=>/알레르기.{0,4}비염|알러지.{0,4}비염/.test(t)&&SUS.test(t),null,'알레르기 비염도 같이 의심됩니다.'),
+ E('e_xray','검사: 부비동 X선 촬영',/x-?ray|엑스레이|엑스선|x선|촬영|사진/,(t,done)=>done.has('e_abx')||/항생제/.test(t)?'네, 검사 받을게요.':'네. 약은 얼마나 주시는 건가요?','부비동 X선 촬영을 하겠습니다.'),
+ E('e_endo','검사: 코 내시경',/내시경/,'네, 검사 받을게요.','코 내시경 검사를 하겠습니다.'),
+ E('e_skin','검사: 피부반응검사',/피부반응|피부단자|피부.{0,4}검사|알레르기.{0,6}(피부|반응|검사)/,'네, 검사 받을게요.','피부반응검사를 하겠습니다.'),
+ E('e_blood','검사: 알레르기 혈액검사',/혈액검사|피검사|채혈|피를?뽑/,'네, 검사 받을게요.','알레르기 관련 혈액검사를 하겠습니다.'),
+ E('e_abx','치료: 항생제 (부비동염)',/항생제|항균제/,(t,d)=>d.has('e_ahist')?'네, 알겠습니다.':'약은 얼마나 주시는 건가요?','부비동염으로 진단되면 항생제를 복용해야 합니다.'),
+ E('e_ahist','치료: 항히스타민제 (알레르기 비염)',/항히스타민|알레르기약|알러지약/,(t,d)=>d.has('e_abx')?'네, 알겠습니다.':'약은 얼마나 주시는 건가요?','알레르기 비염으로 진단되면 항히스타민제를 복용해야 합니다.'),
+ E('e_days','복용 기간 안내 (항생제 5일, 항히스타민제 1~2주)',/(?<![0-9])(5일|1-2주|12주)|오일|일이주|닷새|5일간|한두주/,'네, 알겠습니다.','항생제는 5일, 항히스타민제는 1~2주 또는 증상이 있을 때 드시면 됩니다.'),
+ E('e_smoke','교육: 금연',/금연|(담배|흡연).{0,8}(끊|줄|피|삼가|그만|안)/,null,'흡연은 피해주세요.'),
+ E('e_bed','교육: 침구 고온 세탁',/(?<!많)이불|베개|침구|고온|삶아|뜨거운물.{0,4}세탁|세탁/,null,'이불이나 베개 커버는 고온 세탁해주세요.'),
+ E('e_humid','교육: 실내 습도 유지',/습도|건조|가습/,null,'실내 습도도 건조하지 않게 유지해주세요.'),
+ E('e_vacc','교육: 예방접종',/예방접종|백신|독감주사/,null,'예방접종은 꼭 챙겨주세요.'),
+ E('e_saline','교육: 생리식염수 코 세척',/식염수|코세척|코를?(세척|씻|헹)/,'네, 해 볼게요.','코막힘이 심하면 생리식염수로 코를 세척하는 것이 도움이 됩니다.'),
+ E('e_warn','교육: 악화 시 바로 내원',/바로.{0,4}(내원|오|와|병원)|다시내원|병원에?(오|와)|내원해|응급실/,'네, 그럴게요.','누런 콧물이 계속 나오고 열이 나거나 더 심해지면 바로 내원해주세요.'),
+ E('e_spray','치료: 스테로이드 코 스프레이',/스테로이드.{0,6}(스프레이|뿌리|분무)|코에뿌리는.{0,4}(약|스테로이드)/,'네, 꾸준히 뿌려 볼게요.','코막힘에는 스테로이드 스프레이를 드리겠습니다. 효과는 1~2주 뒤에 나타나니 꾸준히 써 주세요.'),
+ E('e_decong','교육: 코 뚫리는 스프레이(충혈제거제)는 짧게만',/(코뚫리는|충혈제거|비충혈|혈관수축).{0,20}(짧게|며칠|일넘게|이상|오래|이내)|반동성/,'아, 오래 쓰면 안 되는군요.','약국에서 파는 코 뚫리는 스프레이는 3~5일 넘게 쓰면 오히려 코가 더 막히니 짧게만 쓰세요.'),
+ E('e_mask','교육: 꽃가루 많은 날 외출 줄이기·마스크',/마스크|꽃가루.{0,10}(외출|피하|줄이)|외출.{0,6}(줄이|자제|후)/,'네, 그럴게요.','봄철 꽃가루가 많은 날은 외출을 줄이고 마스크를 써 주세요.'),
+ STD.e_q(),STD.hh2(),
+  ],
+  required:['t_eye','t_shiner','t_nfold','t_oto','t_rhino','t_mouth','t_phar','t_sinus','t_lymph','t_club','t_linsp','t_lpalp','t_lperc','t_lausc','t_heart'],
+  findings:{
+   t_sinus:{find:'오른쪽 위턱굴(상악동)을 누르면 아파합니다. 부비동 압통 양성.',flag:1,card:true},
+   t_rhino:{find:'코 안에 노란 화농성 분비물이 보입니다. 비강 점막이 붓고 붉습니다.',flag:1,card:true}},
+  examExtra:{},
+ },
+ diar:{
+  meta:{cc:'설사',name:'김영후',extra:{home:'열은 따로 재 보지 않았어요.',ate:'설사할까 봐 조금만 먹고 왔어요.',worry:'장에 뭐가 생긴 건 아닌지 걱정돼요.'},look:{sex:'m',age:24,hair:'fringe',hairColor:'#1f1a17',build:'thin',top:'hoodie',topColor:'#7e8a5f',bottom:'#3d4a5c',skin:'#f1c9a6'},pitch:.9,ttsVoice:'rounded',limit:12*60,
+   wait:'(진료실 의자에 앉아 기다리고 있습니다. 인사부터 시작하세요.)',
+   story:'한 달 전부터 하루에 여섯 번쯤 물 같은 설사를 하는데 점점 심해졌어요. 2주 전부터는 피랑 점액도 섞여 나와요.',
+   nothing:'아니요, 가끔 어지러운 것 말고는 없어요.',
+   note:[['환자','김영후, 24세 남성, 학생'],['내원 이유','한 달 전부터 설사'],['활력징후','체온 37.2℃, 그 외 정상']]},
+  items:[
+ STD.intro(),STD.name('김영후예요. 등록번호는 3456789예요.'),
+ STD.cc('한 달 전부터 설사를 해서 왔어요.'),
+ STD.emp('네, 화장실을 너무 자주 가서 힘들어요.','설사 때문에 많이 불편하셨겠어요.'),
+ STD.other('설사 말고는 가끔 어지러워요.'),STD.agenda('설사 관련하여 10분 정도 면담하려는데 괜찮으신가요?'),STD.hh0(),
+ Object.assign(STD.onset('한 달 전부터요.','언제부터 설사가 나오셨나요?'),{m:R(K.onset,/어디|어느부위/,/피가|피는|혈변|점액|피섞/)}),
+ STD.sudden('처음엔 조금 묽다가 서서히 잦아졌어요.'),
+ Q('dur','병력청취','D 지속',/계속|지속|쭉|내내|매일|멈추/,'네, 한 달째 계속이에요.','한 달 전부터 계속 지속되나요?'),
+ Q('freq','병력청취','D 하루 횟수',R(/하루에.{0,6}(몇|얼마|자주)|몇번|몇회|얼마나자주|횟수|자주가|자주보/,null,/피가|피는|혈변|점액|피섞|배가?아프|복통/),'하루에 여섯 번 정도요.','하루에 얼마나 나오나요?'),
+ STD.course('네, 점점 심해져요. 2주 전부터는 점액이랑 피도 섞여 나와요.'),
+ STD.exp('아니요, 이런 적은 처음이에요.',null,1),
+ Q('c_amt','병력청취','C 양·냄새',/종이컵|소주잔|컵|양이|양은|많이나|조금씩나|냄새/,'한 번에 종이컵 반 컵 정도요. 냄새는 평소랑 비슷해요.','설사 한 번에 양이 종이컵 기준 얼마나 되나요? 다른 냄새가 나진 않나요?'),
+ Q('c_blood','병력청취','C 혈변',/휴지에|(?<!커)피가|(?<!커)피나|(?<!커)피도|(?<!커)피는|(?<!커)피섞|혈변|빨간|빨갛|붉은|검은|까만|까맣|흑변|(?<!커)피묻/,'2주 전부터 피가 섞여 나온 게 두세 번 있었어요. 마지막은 며칠 전이었어요.','피가 나오진 않나요?'),
+ Q('c_type','병력청취','C 점액성 / 수양성',/점액|수양성|물같|물처럼|찐득|끈적|콧물같|묽|어떤모양|모양이|어떤설사|설사가?어떻/,'물처럼 퍼지는 설사예요. 가끔 점액 같은 게 섞여요.','설사가 찐득한 점액성인가요, 물 같은 수양성인가요?'),
+ Q('c_fat','병력청취','C 지방변',/기름|지방변|둥둥|뜨(나|진|는지)|번들/,'아니요, 기름이 뜨진 않아요.','기름이 둥둥 뜨진 않나요?',{neg:1}),
+ STD.adl('수업 듣다가도 화장실에 가야 해서 불편해요.'),
+ Q('a_dizzy','동반 증상','응급: 어지러움',K.dizzy,'가끔 어지러워요.','어지럽진 않으세요?'),
+ Q('a_dehyd','동반 증상','응급: 숨참·소변량 감소·목마름·두근거림',ANY(K.dyspnea,K.urineLess,K.thirst,K.palp),'아니요, 숨차거나 목마르진 않아요. 소변도 괜찮아요.','숨이 차거나, 소변량이 줄거나 목이 마르진 않으세요?',{neg:1}),
+ Q('a_fever','동반 증상','전신: 발열·오한·야간발한',ANY(K.fever,K.sweat),NO,'열이 나거나 오한이 들진 않으세요?',{neg:1}),
+ Q('a_wt','동반 증상','전신: 피로·체중변화',ANY(K.fatigue,K.wt),'피곤하진 않은데, 한 달에 2~3킬로 정도 빠졌어요.','최근 들어 피로하거나 체중이 변하진 않으셨나요?'),
+ Q('a_nv','동반 증상','소화기: 구역·구토',K.nausea,'구역질이나 구토는 없어요.','구역감이나 구토는 없었나요?',{neg:1}),
+ Q('a_pain','동반 증상','소화기: 복통 (설사 후 호전)',/복통|배(가|는|도)?.{0,2}(아프|아파|쑤시|당기|살살)|배아픔|설사.{0,4}(후|하고나|보고나|하면)|배쪽.{0,2}통증/,'배가 아플 때가 있는데, 설사하고 나면 좀 나아져요.','복통은 있으신가요? 설사 후에 호전되나요?'),
+ Q('a_anal','동반 증상','항문: 변실금·잔변감·항문통',/속옷|변실금|지리|새(나|어나)|남은(듯|느낌|것)|잔변|항문|뒤가?(무겁|묵직)|덜본|시원하지|또보고싶/,NO,'속옷에 대변이 묻거나 변이 남은 듯한 느낌은 없나요? 항문에 통증은 없나요?',{neg:1}),
+ Q('a_thy','동반 증상','갑상샘: 더위',K.heat,'아니요, 더위는 안 타요.','더위를 이전보다 많이 타진 않으신가요?',{neg:1}),
+ Q('a_psy','동반 증상','정신: 우울·불안·수면',K.psy,'아니요, 잠은 잘 자요.','최근에 우울하거나 불안해서 잠이 안 오는 경우가 있었나요?',{neg:1}),
+ Q('f_food','병력청취','F 음식·우유',/굶으면|금식하면|안드시던|평소와다른|음식.{0,6}(드셨|먹|잘못|상한|날것)|우유|유제품|치즈|먹으면|드시면|회|날음식|상한/,'아니요, 음식이나 우유랑은 상관없어요.','평소 안 드시던 음식을 드셨나요? 우유를 먹으면 더 심해지나요?',{neg:1}),
+ Q('f_travel','병력청취','F 최근 여행',/여행|해외|외국|놀러/,'아니요, 여행은 안 갔어요.','최근에 여행을 다녀오셨나요?',{neg:1}),
+ STD.stress('스트레스는 별로 없어요.','사: 스트레스'),
+ STD.event('건강검진이나 내시경은 받아본 적이 없어요.',/내시경/),
+ STD.surg('수술하거나 다친 적 없어요.','복부 쪽 수술 받으셨거나 다친 적 없으신가요?'),
+ STD.pmh('진단받은 병은 없어요.',/고혈압|당뇨|장염|대장(?!내시경)/),
+ STD.meds('먹는 약 없어요. 지사제도 안 먹었어요.',/제산제|지사제|항생제|설사약|변비약|소화제/),
+ STD.job('학생이에요.'),
+ STD.sub('요즘은 설사 때문에 술을 안 마셔요.','담배는 안 피워요.','커피는 가끔 마셔요.'),
+ STD.diet('식사는 그냥 평범하게 해요.'),STD.exer('운동은 가끔 해요.'),
+ STD.fam('가족 중에는 그런 분 없어요.','가족 중 같은 증상이나 소화기 질환 앓고 계신 분 없으신가요?',1),
+ STD.age('스물넷이에요.'),
+ Q('a_eim','동반 증상','장외 증상: 눈 충혈·구강궤양·관절통·결절홍반',/눈이?.{0,4}(충혈|빨갛|아프)|입안이?.{0,4}(헐|궤양)|구강궤양|헐지|관절|허리가?.{0,4}뻣뻣|정강이|멍울|결절|붉은.{0,6}(혹|덩어리)/,'아니요, 그런 건 없어요.','눈이 충혈되거나, 입안이 헐거나, 관절이 아프거나, 정강이에 붉은 멍울이 생기진 않았나요?',{neg:1}),
+ {id:'c_alt',m:R(/변비/),ans:'변비는 없고 계속 설사만 해요.'},
+ STD.msum(),
+ STD.hh1(),STD.consent(),STD.vs('열이 조금 있네요.','오늘 측정한 활력징후는 체온만 37.2도로 조금 높습니다.'),
+ STD.e_emp('협조해주셔서 감사합니다. 설사 때문에 힘드셨겠어요.'),
+ STD.e_sum('정리해보면, 한 달 전부터 하루 6회 수양성 설사가 점점 심해지고 2주 전부터 혈변과 점액이 있으시네요. 맞으신가요?'),
+ E('e_dx','추정 진단: 염증성 장질환',t=>/염증성장질환|염증성장|크론|궤양성대장염|장에?.{0,4}염증/.test(t)&&SUS.test(t),null,'염증성 장질환이 의심됩니다.'),
+ E('e_blood','검사: 혈액검사',/혈액검사|피검사|채혈|피를?뽑/,'네, 검사 받을게요.','혈액검사를 진행하겠습니다.'),
+ E('e_stool','검사: 대변검사',/대변검사|변검사|대변.{0,4}(받|채취|검사)/,'네, 검사 받을게요.','대변검사를 진행하겠습니다.'),
+ E('e_img','검사: 복부 X선·초음파',/x-?ray|엑스레이|엑스선|x선|초음파/,'네, 검사 받을게요.','복부 X선과 초음파 검사를 진행하겠습니다.'),
+ E('e_colo','검사: 대장내시경',/대장내시경|내시경/,'네, 검사 받을게요.','대장내시경 검사를 진행하려고 합니다.'),
+ E('e_med','치료: 약물치료',/약물치료|약물로|치료약|약을?.{0,4}(쓰|처방|드릴|드시게|꾸준히)|약으로.{0,4}치료|완치|재발|스테로이드|면역(을|조절)/,'네, 알겠습니다.','염증성 장질환으로 진단되면 약물치료를 진행합니다.'),
+ E('e_alc','교육: 금주',/금주|((?<![수시기미예입마])술|음주).{0,8}(끊|줄|피|삼가|그만|자제|안)/,null,'지금처럼 금주해주세요.'),
+ E('e_ex','교육: 운동',K.exer,null,'운동도 챙겨주셔야 합니다.'),
+ E('e_warn','교육: 어지럼·두근거림·입마름 시 내원',/병원으?로?.{0,2}(와|오)|꼭병원|바로.{0,4}(내원|오|와)|내원해|응급실/,'네, 그럴게요.','설사하다가 어지럽거나 두근거림, 입 마름이 생기면 꼭 병원으로 와주세요.'),
+ E('e_prog','설명: 예후 (꾸준히 치료하면 일상생활 가능)',/일상생활을?.{0,6}(잘|문제|하실)|학교생활|대부분.{0,10}(문제없|잘지내|좋아)/,'다행이네요.','꾸준히 치료하면 대부분 일상생활을 잘할 수 있습니다.'),
+ E('e_fluid','교육: 수분·이온음료 충분히',/수분|이온음료|물을?.{0,6}(충분|많이|자주)/,'네, 물 많이 마실게요.','설사로 수분이 많이 빠지니 물과 이온음료를 충분히 드세요.'),
+ E('e_noanti','교육: 지사제 임의 복용 금지',/지사제/,'아, 그래서 지사제를 안 먹는 게 낫군요.','원인이 확인되기 전에는 지사제를 임의로 드시지 마세요.'),
+ E('e_diet','교육: 자극적·기름진 음식 피하기',/(자극적|기름진|매운|맵고|기름).{0,8}(음식|것)?.{0,8}(피하|피해|줄이|삼가|드시지)/,'네, 조심할게요.','증상이 심할 때는 자극적이고 기름진 음식을 피해 주세요.'),
+ E('e_smoke','교육: 금연 (크론병 악화)',/금연|흡연|담배/,null,'흡연은 크론병을 악화시키니 피하세요.'),
+ STD.e_q(),STD.hh2(),
+  ],
+  required:['t_eye','t_scl','t_mouth','t_ulcer','t_thy','t_lymph','t_turgor','t_edema','t_en','t_cvat',...ABD,'order','t_dre'],
+  findings:{t_dre:{find:'항문 주위 이상 없음. 장갑에 혈액이 묻어 나옵니다. 혈변 양성.',flag:1,card:true}},
+  examExtra:ABD_EXTRA,
+ },
+ dys:{
+  meta:{cc:'배뇨통',name:'최민석',extra:{worry:'소변 볼 때마다 아프니까 혹시 큰 병인가 싶어서요.'},look:{sex:'m',age:27,hair:'crop',hairColor:'#2a221e',top:'collar',topColor:'#a47a55',bottom:'#2f3a46'},pitch:.9,ttsVoice:'rounded',limit:12*60,
+   wait:'(진료실 의자에 앉아 기다리고 있습니다. 인사부터 시작하세요.)',
+   story:'어제 저녁부터 소변 볼 때 요도가 따갑더니 오늘 아침부터는 타는 것처럼 아파요. 요도 끝에서 투명한 분비물도 조금 나와요.',
+   nothing:'아니요, 그것 말고는 없어요.',
+   note:[['환자','최민석, 27세 남성'],['내원 이유','어제 저녁부터 소변 볼 때 요도가 아픔'],['활력징후','모두 정상']]},
+  items:[
+ STD.intro(),STD.name('최민석입니다. 등록번호는 5678901이에요.'),
+ STD.cc('어제 저녁부터 소변 볼 때 요도 쪽이 아파서 왔어요.'),
+ STD.emp('네, 소변 볼 때마다 너무 따가워요.','많이 불편하셨겠어요.'),
+ Object.assign(STD.other('소변을 자주 보고 싶고, 요도에서 분비물이 좀 나와요.'),{m:R(K.other,null,/진찰|검진|검사|파트너|성교|성관계|상대/)}),STD.agenda('배뇨통 관련하여 10분 정도 면담하려는데 괜찮으신가요?'),STD.hh0(),
+ STD.onset('어제 저녁부터요. 오늘 아침부터는 타는 것처럼 아파요.','언제부터 불편하셨나요?'),
+ STD.sudden('어제 저녁에 갑자기 아프기 시작했어요.'),
+ Q('loc','병력청취','L 아픈 위치·시점',R(/어디가|어디(쪽)?이?.{0,2}(아프|아파)|어느부위|어느쪽|위치|처음부터|끝(이|에|날때|무렵)|시작할때|나올때|볼때.{0,4}(언제|처음|끝)/,/오셨|내원|불편해서/),t=>/처음|끝|시작|나올/.test(t)?'요도 끝 쪽이 아프고, 소변이 나오기 시작할 때부터 끝날 때까지 따가워요.':'요도 끝 쪽이 아파요.','소변보실 때 어디가 아프신가요? 처음부터 아프세요, 끝이 아프세요?'),
+ Q('dur','병력청취','D 지속 (볼 때마다)',/계속|지속|때마다|매번|볼때마다|항상|때만/,'네, 볼 때마다 아파요.','어제 저녁부터 지금까지 소변보실 때마다 불편했나요?'),
+ STD.course('네, 오늘 아침부터는 타는 것처럼 더 아파요.'),
+ STD.exp('아니요, 처음이에요.',null,1),
+ Q('c_pain','병력청취','C 통증 양상',/양상|찌르|화끈|따가|쓰라|타는|어떤느낌|어떻게아프|어떤통증|통증이?어떻/,'타는 것처럼 화끈거려요.','통증 양상은 어떤가요? 찌르는 느낌이거나 화끈하거나요.'),
+ Q('c_nrs','병력청취','C 통증 정도 (NRS)',/몇점|점수|10점|십점|nrs|얼마나.{0,2}(아프|아파)|통증.{0,4}(정도|강도)|가장아픈/,'6점 정도요.','가장 심한 고통을 10점이라고 할 때 몇 점 정도인가요?'),
+ Q('c_urine','병력청취','C 소변 양·색·거품·피·냄새',R(/(소변|오줌)의?.{0,2}(양|색|냄새)|색(은|깔|이)|거품|(?<!커)피가|(?<!커)피는|(?<!커)피섞|혈뇨|냄새|탁하|탁해|뿌옇|빨간/,null,/요도에서|분비물|고름/),'소변 색은 평소랑 같고, 피나 거품은 없어요. 냄새도 별다르지 않아요.','소변의 양이나 색은 어떤가요? 거품이나 피가 나오진 않나요?'),
+ Q('c_dc','병력청취','C 분비물',R(/속옷|분비물|고름|진물|흘러나|묻어나|나오는게있|요도에서.{0,6}(뭐|무엇|나오)/,/손발|관절|피부/),'네, 요도 끝에서 투명하고 하얀 분비물이 조금 나와요.','다른 분비물은 있나요?'),
+ STD.adl('소변 볼 때마다 아파서 신경 쓰여요.'),
+ Q('a_emerg','동반 증상','응급: 어지럼·숨참·소변량 감소·목마름',ANY(K.dizzy,K.dyspnea,K.urineLess,K.thirst,K.palp),NO,'어지럽거나 숨이 차진 않으세요? 소변량이 줄거나 목이 마르진 않으세요?',{neg:1}),
+ Q('a_sys','동반 증상','전신: 발열·오한',ANY(K.fever,K.sweat,K.fatigue,K.wt),NO,'열이 나거나 오한이 들진 않으세요?',{neg:1}),
+ Q('a_freq','동반 증상','비뇨: 빈뇨·절박뇨',R(/하루에?.{0,6}몇번|자주(보|가|마렵)|자주.{0,4}(소변|화장실)|(소변|오줌|화장실).{0,6}자주|갑자기.{0,4}(나오|마렵)|급하|참기(가)?(어렵|힘들)|못참|절박|빈뇨/,/참(진|으|는|았)/),'네, 소변을 자주 보고, 갑자기 급하게 마려워요.','이전보다 소변을 자주 보시거나, 소변이 갑자기 나오진 않나요?'),
+ Q('a_noct','동반 증상','비뇨: 야간뇨',/주무시다|자다가|깨나|깨시|깨세|야간뇨|밤에.{0,6}(소변|화장실|깨)/,'네, 자다가 소변 보러 한두 번 깨요.','주무시다가 소변을 보시려고 깨나요?'),
+ Q('a_stream','동반 증상','비뇨: 소변줄기·힘주기',/줄기|잘(안)?나오|잘안나|힘을?(줘|주|많이)|힘줘|찔끔|시원하게(안|나)|(?<!냄)새는|(?<!냄)새진|(?<!냄)새지|방울|안나온|안나와|끊기/,'소변 줄기는 괜찮아요.','소변이 잘 나오지 않거나, 소변 줄기가 얇지 않으세요?',{neg:1}),
+ Q('a_resid','동반 증상','비뇨: 잔뇨감',/잔뇨|남은(느낌|듯|것)|덜본|덜나온|개운하지|개운치|시원하지|시원치/,'네, 보고 나도 남은 것 같은 느낌이 있어요.','잔뇨감이 들지는 않으세요?'),
+ Q('a_pain','동반 증상','통증: 아랫배·옆구리',/아랫배|하복부|옆구리|배(가|는|쪽)?.{0,2}(아프|아파)|허리.{0,4}(아프|아파)|등쪽/,'아니요, 배나 옆구리는 안 아파요.','아랫배나 옆구리 쪽이 아프진 않으신가요?',{neg:1}),
+ Q('a_neuro','동반 증상','신경: 두통·시야장애',ANY(K.headache,K.vision,/다리.{0,6}(감각|힘|저리)/),NO,'두통이나 앞이 잘 안 보이는 증상은 없나요?',{neg:1}),
+ Q('a_genital','동반 증상','외음부·회음부 통증·가려움',/외음부|성기|고환|음낭|회음|사타구니|항문사이|가렵|가려|간지/,'아니요, 아프거나 가렵진 않아요.','외음부 주변이나 성기와 항문 사이가 아프거나 가렵진 않으세요?',{neg:1}),
+ Q('a_psy','동반 증상','정신: 우울·수면',K.psy,'아니요, 잠은 잘 자요.','우울하거나 잠에 들기 어렵진 않으세요?',{neg:1}),
+ Q('a_sex','동반 증상','성교통·발기부전',ANY(K.sexPain,/발기|사정.{0,4}(통증|아프|아파)/),NO,'성관계 시에 통증이 있거나 발기부전은 없으신가요?',{neg:1}),
+ Q('f_fac','병력청취','F 나아지거나 심해지는 때',/면.{0,4}(나아|심해|좋아|덜)|좋아지거나|나빠지거나|어떨때|언제.{0,4}더|나아지거나|심해지거나|나아지는때|심해지는때|악화(되|시키)|완화|좋아지는때|(하면|드시면).{0,4}(나아|심해|좋아)/,'소변 볼 때만 아프고, 특별히 나아지는 때는 없어요.','특별히 통증이 나아지거나 심해지는 때가 있나요?'),
+ Q('f_water','병력청취','F 수분 섭취',/물(은|을)?.{0,4}(얼마|몇잔|몇리터|많이|충분|자주)|물.{0,4}드세요|수분|물마시는/,'하루에 서너 잔 정도요.','하루에 물은 얼마나 드세요?'),
+ Q('f_hold','병력청취','F 소변 참기',/참(진|으|는|으세|으시|아)|참았|참을때/,'아니요, 참는 편은 아니에요.','소변을 자주 참진 않으신가요?',{neg:1}),
+ Q('f_sex','병력청취','F 최근 성관계·콘돔',R(ANY(K.recentSex,/다른상대|어떤분(과|이랑|하고)|성관계|성생활|잠자리|파트너|구강성교|항문성교|여자친구|애인/),/통증|아프|발기/),'사실 2주 전에 업소에 다녀왔어요. 콘돔은 안 썼어요.','실례지만 최근에 처음 보는 분과 성관계를 하셨나요? 콘돔은 착용하셨나요?',{hidden:1}),
+ STD.event('2년 전에 받았는데 이상 없었어요.'),
+ STD.surg('수술하거나 다친 적 없어요.','배나 비뇨기 쪽 수술 받으셨거나 다친 적 없으신가요?'),
+ STD.pmh('진단받은 병은 없어요.',/성병|요로|방광|전립선|hiv|에이즈|매독/),
+ STD.meds('먹는 약 없어요.',/진통제|항생제/),
+ STD.job('사무직 회사원이에요.'),STD.stress('스트레스는 보통이에요.'),
+ STD.sub('술은 일주일에 한두 번 마셔요.','담배는 안 피워요.','커피는 하루 한 잔 마셔요.'),
+ STD.exer('운동은 가끔 헬스장에 가요.'),
+ STD.fam('가족 중에는 그런 분 없어요.',null,1),
+ STD.age('스물일곱이에요.'),
+ Q('a_reactive','동반 증상','반응성 관절염·파종성: 눈 충혈·관절통·피부 농포',/눈이?.{0,4}(충혈|빨갛)|눈곱|관절|손발.{0,8}(고름|물집|농포)/,'아니요, 그런 건 없어요.','눈이 충혈되거나 관절이 아프거나, 손발에 고름 물집이 생기진 않았나요?',{neg:1}),
+ Q('a_throat','동반 증상','인두: 목 아픔',K.throat,'아니요, 목은 괜찮아요.','목이 아프지는 않으세요?',{neg:1}),
+ STD.msum(),
+ STD.hh1(),STD.consent(),STD.vs('네.','오늘 측정한 활력징후는 정상입니다.'),
+ STD.e_emp('협조해주셔서 감사합니다. 갑자기 소변 볼 때 통증이 생겨서 많이 놀라셨겠어요.'),
+ STD.e_sum('정리해보자면, 어제 저녁부터 소변 볼 때 요도에 통증이 생겼고 요도 끝에 투명한 분비물이 있네요. 맞으신가요?'),
+ E('e_dx','추정 진단: 요도염',t=>/요도염|요도에?.{0,4}염증|임질|클라미디아/.test(t)&&SUS.test(t),null,'요도염이 가장 의심됩니다.'),
+ E('e_ddx','감별: 원인균, 방광염·전립선염',/방광염|전립선염|전립샘염|원인균|어떤균/,null,'정확한 원인균 감별과 방광염이나 전립선염 감별이 필요합니다.'),
+ E('e_ua','검사: 소변검사·배양(그람염색)',/소변검사|오줌검사|소변.{0,6}(받|채취|검사)|배양|그람/,'네, 검사 받을게요.','소변 검사와 배양검사를 진행하겠습니다.'),
+ E('e_blood','검사: 성매개질환 혈액검사',/혈액검사|피검사|채혈|피를?뽑/,'네, 검사 받을게요.','다른 성매개질환이 있는지 혈액검사도 진행하겠습니다.'),
+ E('e_abx','치료: 항생제',/항생제|항균제|주사(를|도)?.{0,4}(맞|드리|놓)|바로치료|치료를?(바로)?시작/,'네, 약 잘 먹을게요.','세균 감염 치료를 위해 항생제를 오늘 처방해 드리겠습니다.'),
+ E('e_full','교육: 좋아져도 끝까지 복용',/끝까지|내성|다드|임의로.{0,4}(끊|중단)|좋아져도/,null,'증상이 좋아지더라도 내성이 생기지 않도록 끝까지 드셔야 합니다.'),
+ E('e_abst','교육: 치료 중 성관계 피하기',/(성관계|관계|잠자리).{0,8}(피|삼가|하지|자제|미루)/,null,'치료받는 동안 최소 일주일은 성관계를 피해주세요.'),
+ E('e_partner','교육: 파트너도 검사·치료',/파트너|상대방|상대분|상대(도|분)|여자친구|애인|관계한분|관계하신분/,'네, 말해 볼게요.','파트너분도 증상이 없더라도 검사를 받으셔야 합니다.'),
+ E('e_irrit','교육: 커피·술·과격한 운동 피하기',/(커피|카페인|(?<![수시기미예입마])술|음주|과격한운동|격한운동).{0,10}(피|삼가|줄|자제|안)/,null,'요도에 자극을 줄 수 있는 커피나 음주, 과격한 운동은 피해주세요.'),
+ E('e_water','교육: 물 충분히',/물(을|은)?.{0,4}(충분|많이|자주)|수분/,null,'물을 충분히 드셔주세요.'),
+ E('e_condom','교육: 콘돔 사용',/콘돔.{0,6}(착용해|사용해|착용하|사용하|꼭|써|쓰세|끼|하세|하셔)|안전한성관계/,'네, 앞으로는 꼭 쓸게요.','앞으로는 안전한 성관계를 위해 꼭 콘돔 착용해주세요.'),
+ E('e_prog','설명: 예후 (항생제로 잘 치료됨)',/잘치료되|대부분.{0,10}좋아|좋아집니다|걱정하지않으셔도/,'다행이네요.','항생제로 잘 치료되는 병이니 너무 걱정하지 않으셔도 됩니다.'),
+ E('e_comp','설명: 치료 안 하면 부고환염·불임',/부고환|불임|전립(선|샘)으로/,'그렇게 될 수도 있군요... 약 잘 먹을게요.','제대로 치료하지 않으면 부고환염이나 불임으로 이어질 수 있습니다.'),
+ E('e_fu','추적: 3개월 뒤 재검·완치 확인',/(3|삼)개월.{0,6}(뒤|후)|재감염|완치.{0,4}확인|다시.{0,4}(검사|오셔서)/,'네, 다시 올게요.','3개월 뒤에 다시 검사해서 재감염이 없는지 확인하겠습니다.'),
+ STD.e_q(),STD.hh2(),
+  ],
+  required:['t_eye','t_mouth','t_turgor','t_edema','t_cvat',...ABD,'order','t_genital','t_inguinal','t_dre'],
+  findings:{
+   t_palp:{find:'압통, 반발통 없고 치골 위(방광 부위) 압통도 없습니다.'},
+   t_genital:{find:'요도 입구에 투명하고 흰 분비물이 보입니다.',flag:1,card:true},
+   t_dre:{find:'항문 주위 이상 없음. 전립선 크기 정상, 압통 없고 장갑에 혈액이 묻지 않습니다.'}},
+  examExtra:ABD_EXTRA,
+ },
+ trem:{
+  meta:{cc:'손 떨림',name:'정만수',extra:{elsewhere:'아니요, 이걸로 병원에 온 건 처음이에요.',worry:'혹시 파킨슨병 같은 건 아닌가 걱정돼요.'},look:{sex:'m',age:56,hair:'thin',hairColor:'#2f2a27',grey:.32,glasses:true,top:'collar',topColor:'#b9c6cf',bottom:'#4a4f57'},pitch:.8,ttsVoice:'rounded',limit:12*60,
+   wait:'(진료실 의자에 앉아 기다리고 있습니다. 인사부터 시작하세요.)',
+   story:'10년 전부터 양손이 떨리는데 점점 심해졌어요. 글씨를 쓰거나 컵을 들 때 많이 떨리고, 가만히 있을 때는 괜찮아요.',
+   nothing:'아니요, 떨리는 것 말고는 없어요.',
+   note:[['환자','정만수, 56세 남성'],['내원 이유','10년 전부터 손이 떨림'],['활력징후','모두 정상']]},
+  items:[
+ STD.intro(),STD.name('정만수입니다. 등록번호는 6789012예요.'),
+ STD.cc('손이 떨려서 왔어요. 10년 전부터 그랬는데 점점 심해져서요.'),
+ STD.emp('네, 글씨 쓸 때 특히 불편해요.','손이 떨려서 많이 불편하셨겠어요.'),
+ STD.other('떨리는 것 말고는 괜찮아요.',1),STD.agenda('손 떨림 관련하여 10분 정도 면담하려는데 괜찮으신가요?'),STD.hh0(),
+ STD.onset('10년 전부터요.','언제부터 손이 떨렸나요?'),
+ STD.sudden('서서히 생겼어요.'),
+ Q('side','병력청취','L 양측 / 편측',/한손|한쪽|양손|양쪽|두손|오른손|왼손|어느손|어느쪽/,'아니요, 양손 다 떨려요.','한 손만 떨리나요?'),
+ Q('spread','병력청취','L 부위 변화',/처음(에는|엔|에)?.{0,2}어디|그다음에는|부위가?.{0,2}(달라|바뀌|변|넓어)|다른(부위|곳|데)|퍼지|퍼졌|머리.{0,4}떨|다리.{0,4}떨|목소리.{0,4}떨/,'아니요, 손만 떨려요.','떨리는 부위가 달라지지 않았나요?',{neg:1}),
+ Q('dur','병력청취','D 지속 시간',/가끔|하루종일|어떤때만|지속|계속|얼마나(오래|가)|한번.{0,4}(떨리|시작)|몇분|멈추|멈춰|멎/,'뭘 하려고 할 때마다 떨리고, 손을 내려놓으면 멎어요. 10년 동안 계속 그랬어요.','한번 떨림이 얼마나 지속되나요?'),
+ STD.course('네, 조금씩 심해졌어요.','처음보다 점점 심해졌나요?'),
+ Q('exp','병력청취','Ex 이전 치료',ANY(K.exp,/치료.{0,6}(받(으신|아보|았|은적|으셨)|하셨|해보)|병원.{0,6}(가보|다니|가셨)/),'치료는 받아본 적 없어요.','이전에도 이런 적이 있었나요? 치료 받으신 적 있나요?'),
+ Q('c_open','병력청취','C 증상 묘사 (열린 질문)',/자세히|어떻게떨|어떤식으로|증상에?대해|어떤느낌|떨리는게?어떤/,'글씨를 쓰거나 컵을 들 때 손이 떨려요. 가만히 있을 때는 괜찮아요.','떨리는 증상에 대해서 자세히 말씀해주시겠어요?'),
+ Q('c_reg','병력청취','C 규칙성',R(/규칙|일정하|리듬|박자|불규칙/,/식사|끼니|생활|운동/),'네, 일정하게 바르르 떨려요.','떨림이 규칙적인가요?'),
+ Q('c_rest','병력청취','C 안정 시 떨림',/가만히|쉴때|쉬실때|쉬고있|안정|아무것도안|무릎위|가만있/,'아니요, 가만히 있을 때는 안 떨려요.','가만히 있을 때도 떨리나요?',{neg:1}),
+ Q('c_act','병력청취','C 글쓰기·팔 뻗기',/글(을|씨)?.{0,2}(쓰|쓸|써)|글씨|필기|서명|팔을?.{0,2}(올리|뻗|들)|뻗으|들어올리|앞으로.{0,4}(뻗|내밀)/,'네, 글씨 쓸 때랑 팔을 앞으로 뻗을 때 많이 떨려요.','글을 쓰거나 팔을 올리면 떨리나요?'),
+ Q('c_int','병력청취','C 물건 잡기·일어서기',/물건|잡(을|으|는|고)|쥐|컵|숟가락|젓가락|앉았다|일어설|일어나실/,'컵을 들고 물 마실 때 떨려요. 일어설 때는 괜찮아요.','물건을 잡거나 앉았다가 일어설 때 떨리나요?'),
+ STD.adl('글씨 쓰기랑 물 마시기가 불편해요.'),
+ Q('a_thy','동반 증상','갑상샘: 더위·두근거림·체중변화',ANY(K.heat,K.palp,K.wt,/설사/),NO,'더위를 참기 어렵거나, 두근거리거나 체중이 변하진 않으셨나요?',{neg:1}),
+ Q('a_hypo','동반 증상','저혈당: 공복 시 떨림·식은땀',ANY(K.sweat,/공복|배고프|배고플|굶으면|빈속|끼니.{0,4}거르/),'아니요, 배고플 때 그런 건 없어요.','공복 시에 손이 떨리거나 식은땀이 나나요?',{neg:1}),
+ Q('a_neuro','동반 증상','신경: 두통·시야·구음장애',ANY(K.headache,K.vision,K.speech,K.dizzy,/저리|저림/,/팔다리.{0,4}힘|힘이?빠/),NO,'두통이 생기거나 시야가 흐려지진 않았나요? 말하는 게 어눌해지진 않았나요?',{neg:1}),
+ Q('a_pd','동반 증상','파킨슨: 느린 걸음·경직·무표정',/걸음|보폭|굳|뻣뻣|느려|느릿|무표정|표정|동작이?.{0,2}(느|둔)|냄새/,'아니요, 걷는 것도 괜찮고 몸이 굳진 않아요.','걸음이 느려지거나 몸이 굳진 않았나요?',{neg:1}),
+ Q('a_psy','동반 증상','정신: 우울·수면',R(ANY(K.psy,/환시|환청|헛것/),/우울증약|약은요|약이요/),'아니요, 잠은 잘 자요.','우울하거나 잠에 들기 어렵진 않으세요?',{neg:1}),
+ Q('f_fac','병력청취','F 나아지거나 심해지는 때',R(/면.{0,4}(나아|심해|좋아|덜)|좋아지거나|나빠지거나|어떨때|언제.{0,4}더|나아지거나|심해지거나|나아지는때|심해지는때|악화(되|시키)|완화|좋아지는때|덜(해|떨)지는때/,/마시면|드시면|마신|드신/),'술을 마시면 좀 덜하고, 커피를 마시면 더 떨려요.','특별히 떨림이 나아지거나 심해지는 때가 있나요?'),
+ Q('f_tense','병력청취','F 긴장·운동 후',/긴장|떨리는자리|남앞|발표|격렬|운동(하고|후|하면|한뒤)|피곤할때/,'긴장하면 좀 더 떨려요.','긴장하거나 격렬한 운동하고 심해지나요?'),
+ Q('f_cafalc','병력청취','F 커피 악화·술 완화',/녹차|에너지음료|마시면|마신(후|뒤|다음)|드시면|드신(후|뒤|다음)|마셨을때|드셨을때/,'네, 커피 마시면 더 떨리고 술을 마시면 좀 덜해요.','커피 마시면 심해지나요? 술 마시면 나아지나요?'),
+ Q('f_walk','병력청취','F 걸을 때',/걸을때|걸으면|걸으실때|걷는동안|걸어다닐때/,'아니요, 걸을 때는 상관없어요.','걸을 때 심해지나요?',{neg:1}),
+ STD.event('2년 전에 받았는데 특별한 건 없었어요.'),
+ STD.surg('머리 쪽으로 수술하거나 다친 적 없어요.','머리 쪽 수술 받으셨거나 다친 적 없으신가요?'),
+ STD.pmh('진단받은 병은 없고, 정신과나 신경과 진료도 받은 적 없어요.',/정신과|신경과|정신건강|파킨슨/),
+ STD.meds('먹는 약도 없고, 최근에 끊은 약도 없어요.',/끊은약|중단한약|약.{0,4}(끊|중단|그만)/),
+ STD.job('회계 사무실에서 일해요. 서류에 글씨 쓸 일이 많아요.'),STD.stress('스트레스는 보통이에요.'),
+ STD.sub('술은 일주일에 두세 번 마셔요.','담배는 안 피워요.','커피는 하루 두세 잔 마셔요.',/마시면|드시면|마신(후|뒤)|드신(후|뒤)/),
+ STD.diet('식사는 골고루 하는 편이에요.'),STD.exer('운동은 따로 안 해요.'),
+ STD.fam('아버지도 손을 떠셨어요.','가족 중 비슷한 증상 있으신 분 없나요?'),
+ STD.age('쉰여섯이에요.'),
+ STD.msum(),
+ STD.hh1(),STD.consent(),STD.vs('네.','오늘 측정한 활력징후는 정상입니다.'),
+ STD.e_emp('협조해주셔서 감사합니다. 손이 떨려서 많이 불편하셨겠어요.'),
+ STD.e_sum('정리해보자면, 10년 전부터 손을 뻗거나 글씨를 쓸 때 손 떨림이 심하고, 술을 마시면 완화된다고 하셨습니다. 맞으신가요?'),
+ E('e_dx','추정 진단: 본태성 떨림',t=>/본태|특발성떨림|수전증/.test(t)&&SUS.test(t),null,'본태성 떨림이 가장 의심됩니다.'),
+ E('e_ct','검사: 뇌 CT',/ct|씨티|시티/,'네, 검사 받을게요.','뇌 CT를 확인하겠습니다.'),
+ E('e_mri','검사: 뇌 MRI',/mri|엠알아이|자기공명/,'네, 검사 받을게요.','뇌 MRI도 확인하겠습니다.'),
+ E('e_tft','검사: 갑상샘기능검사',/갑상(샘|선).{0,4}(기능|검사|호르몬|수치)/,(t,done)=>done.has('e_prog')||/생명|위협|망가지|조절할수/.test(t)?'네, 검사 받을게요.':'네. 그런데 심각한 병인가요?','갑상샘기능검사가 필요합니다.'),
+ E('e_emg','검사: 근전도 검사',/근전도|신경전도/,'네, 검사 받을게요.','근전도 검사가 필요합니다.'),
+ E('e_med','치료: 베타차단제',/베타|프로프라놀롤|인데놀|떨림.{0,4}(줄이는|멈추는)약|필요할때만/,'네, 먹어 볼게요.','본태성 떨림이 확진되면 베타차단제라는 약을 사용해 보겠습니다.'),
+ E('e_alc','교육: 음주 피하기',/금주|음주|((?<![수시기미예입마])술).{0,20}(줄|끊|피|자제|삼가|조심|권하지|의존)/,null,'음주는 떨림을 악화시킬 수 있어 피하는 것이 좋습니다.'),
+ E('e_stress','교육: 스트레스 피하기',/스트레스/,null,'스트레스도 떨림을 악화시킬 수 있습니다.'),
+ E('e_caf','교육: 카페인 줄이기',/카페인|커피.{0,24}(줄|피|끊|자제|삼가|조심)/,'커피를 좀 줄여 볼게요.','카페인은 줄이시는 게 좋습니다.'),
+ E('e_ex','교육: 규칙적인 운동',K.exer,null,'규칙적인 운동이 손 떨림 호전에 도움이 됩니다.'),
+ E('e_prog','설명: 예후 (생명을 위협하지 않고 약으로 조절 가능)',/생명을?.{0,4}위협|위험한병(은|이)?아니|망가지는병|약으로.{0,6}(조절|좋아)|심각한병(은|이)?아니/,'아, 다행이네요. 안심이 돼요.','본태성 떨림은 생명을 위협하는 병이 아니고, 약으로 충분히 조절할 수 있습니다.'),
+ E('e_cup','교육: 무거운 컵·양손 사용, 피곤·긴장 시 휴식',/무게감|무거운.{0,4}(컵|펜|식기)|양손으로|충분히쉬/,'네, 그렇게 해 볼게요.','무게감 있는 컵이나 펜을 쓰고, 컵은 양손으로 잡으세요. 피곤하거나 긴장하면 더 떨리니 충분히 쉬세요.'),
+ STD.e_q(),STD.hh2(),
+  ],
+  required:['t_eye','t_thy','t_tr_rest','t_tr_act','t_tr_post','t_ftn','t_ram','t_romberg','t_tandem','t_apow','t_asens','t_lpow','t_lsens','t_adtr','t_ldtr'],
+  findings:{
+   t_tr_post:{find:'두 팔을 앞으로 뻗으면 양손이 규칙적으로 떨립니다. 자세 떨림 양성.',flag:1,card:true},
+   t_tr_act:{find:'원을 그리거나 손가락을 코에 댈 때 양손이 떨립니다. 동작 떨림 양성.',flag:1,card:true},
+   t_ftn:{find:'목표에 정확히 닿고 겨냥 이상은 없습니다. 움직일 때 손 떨림만 보입니다.'}},
+  examExtra:{},
+ },
+ rash:{
+  meta:{cc:'피부 발진',name:'윤서연',extra:{elsewhere:'아니요, 이 발진 때문에 병원에 온 건 처음이에요.',worry:'흉터가 남을까 봐 걱정돼요. 공연을 해야 하거든요.',allergy:'알레르기 진단받은 건 없어요.'},look:{sex:'f',age:27,hair:'pony',hairColor:'#3a2a22',build:'thin',top:'tee',topColor:'#b4637a',bottom:'#2f3440'},pitch:1.05,ttsVoice:'airy',limit:12*60,
+   wait:'(진료실 의자에 앉아 기다리고 있습니다. 인사부터 시작하세요.)',
+   story:'3일 전에 왼쪽 팔이랑 오른쪽 다리에 검붉은 동그란 발진이 하나씩 생겼어요. 가렵고 화끈거려요.',
+   nothing:'아니요, 가렵고 화끈거리는 것 말고는 없어요.',
+   marks:{after:'t_lesion',spots:[{x:207,y:178,r:5.5},{x:127,y:352,r:7.5}]},
+   note:[['환자','윤서연, 27세 여성, 뮤지컬 배우'],['내원 이유','3일 전부터 팔과 다리에 피부 발진'],['활력징후','모두 정상']]},
+  items:[
+ STD.intro(),STD.name('윤서연이에요. 등록번호는 8901234예요.'),
+ STD.cc('3일 전에 팔이랑 다리에 발진이 생겨서 왔어요.'),
+ STD.emp('네, 좀 놀랐어요.','피부 발진이 생겨서 많이 놀라셨겠어요.'),
+ STD.other('가렵고 화끈거리는 것 말고는 없어요.'),STD.agenda('발진 관련하여 10분 정도 면담하려는데 괜찮으신가요?'),STD.hh0(),
+ STD.onset('3일 전부터요.','언제부터 피부에 발진이 났나요?'),
+ STD.sudden('어느 날 갑자기 생겼어요.'),
+ Q('situ','병력청취','O 생기기 전 특별한 상황',R(/특별한(상황|일)|특정(한)?(상황|일|계기)|생기게된|계기|무슨일이?있|생기기(전|직전)|생긴날|그전에.{0,6}(뭐|무엇|특별)|뭐하다가|뭘하다가/,/비누|화장품|옷|음식|먹고|먹었|만졌/),'글쎄요, 잘 모르겠어요.','어떤 특별한 상황이 있진 않았나요?',{vague:1}),
+ Q('loc','병력청취','L 발진 부위',R(/지금은?어디|어디(에|가|어디|쯤|에있)|어느부위|부위(가|는|를)|위치|몇군데|어느쪽/,/처음|퍼지|퍼졌|커지|늘어|번지|오셨|불편해서|내원/),'왼쪽 팔에 하나, 오른쪽 다리에 하나 있어요.','발진이 어디에 생겼나요?'),
+ Q('spread','병력청취','L 처음 부위·퍼짐',/어디에?처음|퍼지|퍼졌|번지|번졌|처음.{0,8}(어디|어느|생긴곳)|다른곳으?로|넓어/,'두 군데가 동시에 생겼어요. 그 뒤로 다른 데로 퍼지진 않았어요.','가장 처음에 어디에 생겼나요? 점점 퍼지진 않나요?'),
+ Q('dur','병력청취','D 지속',R(/얼마나(오래|가|지속)|지속|계속|없어졌다|사라졌다|사라지지|금방없|며칠동안/,/커지|늘어|개수/),'생긴 뒤로 계속 그대로 있어요.','발진이 생기면 얼마나 오래가나요?'),
+ Q('course','병력청취','Co 크기·개수 변화',R(ANY(K.course,/합쳐|커지|커졌|늘어나|늘었|많아지|많아졌|개수가/),ANY(K.courseNot,/언제|사라지|퍼지|퍼졌|번지/)),'크기나 모양, 개수 모두 변화 없이 그대로예요.','크기나 부위가 커지나요? 개수가 계속 늘어나진 않나요?'),
+ Object.assign(STD.exp('1년 전쯤에도 정형외과 약을 먹고 비슷한 발진이 난 적이 있어요. 따로 진료는 안 받았는데 2주쯤 지나니 저절로 없어졌어요.'),{hidden:1}),
+ {id:'exp_tx',m:R(/(피부과|병원).{0,6}(치료|진료|가셨|다녀)|치료를?받으셨/),ans:'그때는 병원에 안 가고 2주쯤 지나니 저절로 없어졌어요.',hidden:1},
+ {id:'exp_drug',m:R(/그때.{0,8}(약|드시던|드신|먹)/),ans:'그때도 정형외과 약을 먹고 있었어요.',hidden:1},
+ Q('c_shape','병력청취','C 모양·크기·색·개수',R(/볼록|튀어나|평평|모양|생김새|크기|얼마나커|얼마만|색(이|은|깔)|무슨색|어떤색|개수|몇개|동전|둥근|동그|어떻게생/,/커지|늘어나|늘었|많아/),'동그랗고 검붉은 색이에요. 왼팔 건 500원짜리 동전보다 조금 작고, 다리 건 조금 커요. 두 개예요.','모양, 크기, 색은 어떤가요? 개수는 2개인가요?'),
+ Q('c_surface','병력청취','C 딱지·물집·비늘',/딱지|가피|물집|수포|비늘|각질|진물|고름|벗겨|일어나/,'딱지나 물집, 비늘 같은 건 없어요.','딱지나 물집, 흰 비늘은 없나요?',{neg:1}),
+ Q('c_hit','병력청취','C 열감·가려움·통증',R(/만지면|열감|뜨겁|뜨끈|화끈|가렵|가려|간지|따가|쓰라|누르면.{0,4}(아프|아파)|통증|발진.{0,6}(아프|아파)/,/성관계|관계시|관절|근육|기침|목이|목에|두통|머리/),'가렵고 화끈거려요. 열감이나 누르면 아픈지는 잘 모르겠어요.','열감이나 통증은 없나요? 가렵진 않으신가요?'),
+ STD.adl('무대 의상 입을 때 신경 쓰이고 가려워서 불편해요.'),
+ Q('a_emerg','동반 증상','응급: 어지럼·숨참·소변량 감소·목마름',ANY(K.dizzy,K.dyspnea,K.urineLess,K.thirst,K.palp),NO,'어지럽거나 숨이 차진 않으세요? 소변량이 줄거나 목이 마르진 않으세요?',{neg:1}),
+ Q('a_sys','동반 증상','전신: 발열·오한',ANY(K.fever,/식은땀|야간발한|피로|피곤|체중|몸무게/),NO,'열이 나거나 오한이 들진 않으세요?',{neg:1}),
+ Q('a_resp','동반 증상','호흡기: 기침·가래·인후통',ANY(K.cough,K.throat,/감기/),'기침이나 목 아픈 건 없어요.','기침이나 목이 아프진 않으세요?',{neg:1}),
+ Q('a_gi','동반 증상','소화기: 구역·구토',ANY(K.nausea,/설사/),'구역질이나 구토는 없어요.','구역감이나 구토는 없나요?',{neg:1}),
+ Q('a_msk','동반 증상','류마티스: 근육통·관절통',/근육통|관절|무릎|뼈마디|삭신|뻣뻣|근육이?.{0,4}(아프|쑤시|아파)/,'근육통은 없고, 무릎이 아파서 10일 전에 정형외과에 다녀왔어요.','근육통이나 관절통은 없나요?',{hidden:1}),
+ Q('a_sun','동반 증상','류마티스: 햇빛 알레르기',/햇빛|햇볕|자외선|해를?보|광과민|햇살/,'아니요, 햇빛은 괜찮아요.','햇빛 알레르기는 없나요?',{neg:1}),
+ Q('a_ulcer','동반 증상','류마티스: 구강·성기 궤양',/궤양|헐었|헐거|헌데|헌곳|입안.{0,6}(상처|헐|염)|입병|구내염|성기/,'아니요, 그런 건 없어요.','입안이나 성기 쪽에 새로운 궤양이 생기진 않았나요?',{neg:1}),
+ Q('a_weak','동반 증상','류마티스: 팔다리 힘빠짐',/(팔|다리|팔다리).{0,4}(힘|기운)|힘이?빠|힘빠/,'아니요, 힘은 괜찮아요.','팔다리에 힘이 빠지진 않나요?',{neg:1}),
+ Q('a_lip','동반 증상','알레르기: 입술 부종',/입술|얼굴.{0,4}(붓|부었|부어)|눈.{0,2}(붓|부었)|부종|붓(진|지|거나|나)/,'아니요, 입술은 안 부었어요.','입술이 붓진 않았나요?',{neg:1}),
+ Q('f_fac','병력청취','F 심해지거나 사라지는 때',/밤낮|아침저녁|어떻게하면.{0,4}(나아|좋아)|나아지거나|심해지거나|어떨때|(심해|나아|좋아|없어|사라)지는(때|지)|사라지나|사라지거나|언제.{0,8}(심해|나아|사라|없어|악화)/,'특별히 심해지거나 없어지는 때는 없었어요.','언제 발진이 더 심해지거나 사라지나요?'),
+ Q('f_contact','병력청취','F 새 비누·화장품·옷',/비누|화장품|세제|옷|로션|바디|샴푸|섬유|분장|새로.{0,6}(쓰|바르|입|바꾸)|바꾼.{0,4}(제품|것)|만졌|만진|만지셨|닿았|닿은/,'아니요, 새로 바꾼 건 없어요.','새로운 비누나 화장품, 옷이 닿진 않았나요?',{neg:1}),
+ Q('f_food','병력청취','F 특정 음식',/음식|먹고(나서)?.{0,4}생|해산물|견과|땅콩|먹은거|드신거|드시고나서|뭘?먹었|뭘드셨/,'아니요, 음식은 평소랑 같았어요.','특정 음식을 먹고 생기진 않았나요?',{neg:1}),
+ Q('f_chol','병력청취','F 찬물·땀',/부풀|찬것|찬물|(?<!식은)땀|운동하면|더우면|샤워|목욕/,'아니요, 공연하면서 땀을 흘려도 상관없었어요.','찬물에 닿거나 땀을 흘리면 악화되나요?',{neg:1}),
+ Q('f_travel','병력청취','F 최근 여행',/여행|해외|외국|캠핑|등산|놀러/,'아니요, 여행은 안 갔어요.','최근에 해외여행 다녀오셨나요?',{neg:1}),
+ Q('f_bug','병력청취','F 벌레 물림',/벌레|모기|진드기|물린|물렸|벼룩|빈대/,'아니요, 물린 적 없어요.','최근에 벌레에 물린 적은 없나요?',{neg:1}),
+ Q('f_sex','병력청취','F 최근 새로운 성관계',R(ANY(K.recentSex,/성접촉/),/통증|아프/),'아니요, 남자친구 말고는 없어요.','실례가 안 된다면 최근에 처음 만난 사람과 성관계를 한 적이 있나요?',{neg:1}),
+ STD.event('이전 건강검진에서는 이상 없었어요.'),
+ STD.surg('수술하거나 입원한 적 없어요.'),
+ Q('pmh','과거력·사회력','과: 기저질환',R(ANY(K.pmh,/알레르기|비염|아토피|천식/),ANY(PEOPLE,/햇빛|햇볕|자외선/)),'진단받은 병은 없어요. 알레르기나 아토피도 없었어요.','이전에 진단받은 기저질환 있으신가요? 알레르기나 비염, 아토피 없으신가요?'),
+ Object.assign(STD.meds('10일 전부터 무릎 때문에 정형외과에서 받은 소염진통제를 먹고 있어요.',/진통제|소염제|관절약|정형외과/),{hidden:1}),
+ STD.job('뮤지컬 배우예요.'),STD.stress('스트레스는 보통이에요.'),
+ STD.sub('맥주를 일주일에 한두 번, 한 병 정도 마셔요.','담배는 안 피워요.','커피는 하루 한 잔 마셔요.'),
+ STD.diet('식사는 골고루 하는 편이에요.'),STD.exer('꾸준히 러닝을 해요.'),
+ STD.fam('가족 중에 알레르기나 비슷한 증상 있는 사람은 없어요.','가족 중 알레르기나 비염, 아토피 있으신 분, 비슷한 증상 있으신 분은 없으신가요?',1),
+ Q('mens','과거력·사회력','여: 월경력',/생리|월경|그날|주기는/,'마지막 생리는 2주 전이었고, 규칙적인 편이에요. 양이나 생리통도 괜찮아요.','마지막 생리일이 언제인가요? 주기는 규칙적이신가요?'),
+ Q('preg','과거력·사회력','여: 임신 가능성·성교통',ANY(/임신|임테기/,K.sexPain),'임신 가능성은 없어요. 관계할 때 아프지도 않아요.','혹시 임신 가능성이 있을까요? 성관계 시 통증은 없나요?'),
+ STD.age('스물일곱이에요.'),
+ Q('a_eye','동반 증상','스티븐스-존슨: 눈 충혈·따가움',/눈이?.{0,4}(충혈|따갑|따가|빨갛|아프)/,'아니요, 눈은 괜찮아요.','눈이 충혈되거나 따갑지는 않으세요?',{neg:1}),
+ Q('a_uti','동반 증상','루푸스 신염: 거품뇨',/거품/,'아니요, 소변은 괜찮아요.','소변볼 때 거품이 많지는 않나요?',{neg:1}),
+ STD.msum(),
+ STD.hh1(),STD.consent(),STD.vs('네.','오늘 측정한 활력징후는 모두 정상입니다.'),
+ STD.e_emp('협조해주셔서 감사합니다. 피부 발진 때문에 걱정 많으셨겠어요.'),
+ STD.e_sum('정리해보자면, 정형외과 진통제를 드시고 3일 전에 팔과 다리에 검붉은 발진이 생겼고, 1년 전에도 비슷했네요. 맞으신가요?'),
+ E('e_dx','추정 진단: 소염진통제에 의한 고정약물발진',t=>/고정약물|약물.{0,4}(발진|알레르기|반응|때문)|(진통제|소염제|약).{0,8}(발진|알레르기|반응|때문)|약에?의한/.test(t)&&SUS.test(t),'아, 약 때문이었군요.','진통제에 의한 고정약물발진이 가장 의심됩니다.'),
+ E('e_skin','검사: 첩포검사 또는 피부검사',/첩포|패치|피부.{0,6}검사|바늘|따끔|단자/,'네, 검사 받을게요.','다른 원인 감별을 위해 첩포검사(또는 피부검사)를 하겠습니다.'),
+ E('e_blood','검사: 혈액검사',/혈액검사|피검사|채혈|피를?뽑|혈액.{0,2}소변검사/,'네, 검사 받을게요.','혈액검사도 진행하겠습니다.'),
+ E('e_stop','치료: 원인 약 중단·다른 약으로 변경',R(/(약|진통제|소염제).{0,10}(끊|중단|그만|바꾸|변경)|다른약|원인약/,/스테로이드|크림|연고/),'네, 그럼 무릎 약은 다른 걸로 주시는 거죠?','드시고 계신 관절통 약을 끊고, 발진이 생기지 않는 다른 약으로 처방드리겠습니다.'),
+ E('e_ster','치료: 낫지 않으면 스테로이드',/스테로이드|연고|크림/,'네, 알겠습니다.','약을 끊어도 낫지 않으면 스테로이드 크림을 사용해볼 수 있습니다.'),
+ E('e_scratch','교육: 긁지 않기',/긁지|긁으면|긁으시|만지지|건드리지/,null,'발진 부위는 긁지 마세요.'),
+ E('e_moist','교육: 보습제',R(/보습|로션|크림을?바르|발라/,/스테로이드|연고/),null,'보습제도 발라주세요.'),
+ E('e_ah','치료: 가려우면 항히스타민제',/항히스타민|가려움.{0,10}(약|줄이)/,'네.','가려움이 심하면 항히스타민제를 드세요.'),
+ E('e_recur','교육: 같은 약 재복용 금지·약 이름 기억',/다시드시면|재복용|같은(약|계열)|약이름.{0,6}(기억|적어|알려|말씀)|다른병원|약국에서.{0,8}(말씀|알려)/,'네, 약 이름 꼭 기억해 둘게요.','같은 약을 다시 드시면 같은 자리에 다시 생기고 더 심해질 수 있으니, 약 이름을 기억해 두시고 병원이나 약국에서 꼭 말씀해 주세요.'),
+ E('e_warn','교육: 응급 증상 (고열·점막 물집·피부 벗겨짐·숨참) 시 바로 내원',/응급실|바로.{0,8}(오세요|내원|병원)|119/,'네, 알겠어요.','고열이 나거나, 입안·눈·생식기에 물집이 생기거나, 피부가 벗겨지거나 숨이 차면 바로 응급실로 오세요.'),
+ E('e_mark','설명: 1~2주면 좋아지나 갈색 자국이 남을 수 있음',/자국|색소|갈색/,'흉터가 남으면 안 되는데... 자국은 언젠가 없어지나요?','1~2주 지나면 좋아지는데, 갈색 자국이 한동안 남을 수 있습니다.'),
+ STD.e_q(),STD.hh2(),
+  ],
+  required:['t_eye','t_mouth','t_ulcer','t_lymph','t_lesion','t_skinall','t_spalp','t_dermo','t_heart','t_lausc'],
+  findings:{
+   t_lesion:{find:'왼쪽 팔과 오른쪽 다리에 검붉은 둥근 반이 하나씩 있습니다. 왼팔은 500원 동전보다 조금 작고, 오른쪽 다리는 조금 큽니다. 고름, 가피, 삼출물, 물집, 비늘은 없습니다.',flag:1,card:true,cardArt:'rash'}},
+  examExtra:{},
+ },
+ mood:{
+  meta:{cc:'기분이 우울해요',name:'노명희',manner:'말이 매우 느리고 목소리가 작다. 아주 짧게, 힘없이 대답한다. 문장 앞에 "..."를 붙여도 된다.',extra:{companion:'...딸이 밖에 있어요.',transport:'...딸이 차로 데려다줬어요.',ate:'...입맛이 없어서 거의 못 먹었어요.',slept:'...거의 못 잤어요.',elsewhere:'...아니요, 여기가 처음이에요.',worry:'...그냥 계속 이렇게 지내야 하나 싶어요.',address:'...이 근처예요.'},look:{sex:'f',age:53,hair:'tied',hairColor:'#3b312c',grey:.1,top:'cardigan',topColor:'#7f838c',bottom:'#59606a',mood:'sad',skin:'#f2cdb0'},pitch:.95,rate:.9,ttsVoice:'airy',limit:12*60,
+   wait:'(진료실 의자에 고개를 숙이고 앉아 있습니다. 인사부터 시작하세요.)',
+   story:'...요즘 너무 우울해요. 넉 달쯤 됐어요. 수술하고 나서도 배가 계속 아프고, 딸 입시에 집안 문제까지... 죽고 싶다는 생각이 자꾸 들어요.',
+   nothing:'...아니요. 그것 말고는요.',
+   note:[['환자','노명희, 53세 여성, 주부'],['내원 이유','기분 변화 (우울감)']]},
+  items:[
+ STD.intro(),STD.name('...노명희예요. 등록번호는 9012345예요.'),
+ Q('cc','도입','내원 이유 묻기',R(K.cc,ANY(K.ccNot,/우울해지|무엇때문에.{0,4}우울|뭐때문에.{0,4}우울|스스로|직접|본인이/)),'...요즘 너무 우울하고, 죽고 싶은 생각이 들어서요.','오늘 어떤 점이 불편하셔서 내원하셨나요?'),
+ Q('emp','도입','공감 표현',R(ANY(K.emp,/잘오셨|오시느라.{0,4}(힘드|애쓰)/),/걱정되세요|걱정되시나요|(어떤|무슨|뭐|뭐가|어느).{0,6}걱정|걱정되시는|걱정되는(게|거|것|부분)|걱정.{0,4}(있으세요|있나요|있으신)/),'...네.','네, 잘 오셨습니다.'),
+ Q('conf','도입','비밀보장 안내',/비밀|타인이?.{0,2}(볼수|알수|보지)|다른사람이?.{0,4}(볼|알)|기록.{0,6}(안|못|볼수없)|밖으로.{0,4}(나가|새|알려)|외부에?.{0,4}(알|공개|나가)|편하게말씀|안심하고/,'...네, 알겠어요.','오늘 말씀하신 내용은 비밀이 유지되니 편하게 말씀하셔도 됩니다.'),
+ STD.agenda('관련하여 10분 정도 이야기 나눠도 괜찮을까요?'),STD.hh0(),
+ Q('now','병력청취','O 지금도 우울한지',/지금(도|은)?.{0,6}(우울|기분)|요즘.{0,6}(기분|우울)|기분이?.{0,2}(어떠|어때|어떻|어떠세)|우울하(세|신|시)/,'네... 지금도 많이 우울해요.','혹시 지금도 기분이 우울하신가요?'),
+ STD.onset('...넉 달쯤 됐어요.','언제부터 그러셨어요?',/언제부터.{0,4}(그러|우울)/),
+ Q('trigger','병력청취','O 계기가 된 사건',/계기|사건|(큰|특별한|힘든)(일|스트레스)|될만한|일이?있(으셨|었)|무슨일이?있|(무엇|뭐)때문에?.{0,4}(우울|그러)|이유가?(있|뭐)|원인/,'1년 전에 췌장에 혹이 있다고 했는데, 딸 수능이랑 집안일 때문에 바로 수술을 못 했어요. 6개월 전에 수술했는데 그 뒤로도 배가 계속 아프고... 딸 입시에 남편, 시댁 문제까지 겹쳤어요.','큰 스트레스가 될 만한 일이 최근에 있으셨나요?'),
+ Q('d_day','병력청취','D 하루 중 변화',/우울하지않은날|얼마나심한|하루종일|하루중|중간중간|오락가락|변하(나|시나|세요)|아침.{0,6}(저녁|밤)|기복|왔다갔다/,'...하루 종일 우울해요.','하루 종일 우울하세요, 아니면 중간중간 기분이 변하나요?'),
+ Q('d_len','병력청취','D 지속 시간',/얼마나(오래|지속|가)|얼만큼.{0,4}지속|지속되|한번.{0,6}(들면|우울해지면|시작되면)/,'...한번 그러면 계속이에요. 나아지질 않아요.','한번 우울한 기분이 들면 얼마나 지속되세요?'),
+ STD.course('네... 점점 더 심해져요.','우울한 기분이 점점 심해지세요?'),
+ Q('exp','병력청취','Ex 이전 우울 삽화·치료',ANY(K.exp,/그때.{0,8}(치료|약|병원|지속)|예전에.{0,4}(치료|약)/),'20년 전에 결혼하고 시댁 문제로 우울증 진단을 받은 적이 있어요. 그때 치료받고 좋아졌었어요.','이전에도 이런 적이 있으셨나요?'),
+ Q('premorbid','병력청취','Ex 병전 성격',/성격|원래.{0,6}(어떤|밝|활발|조용)|예전엔?.{0,6}(어떤분|성격)/,'...원래는 조용해도 잘 웃는 편이었어요.','우울해지기 전 평소 성격은 어떠셨나요?'),
+ STD.adl('...집안일도 거의 못 하고 누워만 있어요.'),
+ Q('social','병력청취','C 대인관계',R(/친구|동료|지인|이웃|사람(들)?을?.{0,4}(만나|어울)|모임|연락|외출/,/돌아가|헤어|사별/),'...요즘은 아무도 안 만나요.','친구들이나 지인들은 좀 만나시나요?'),
+ Q('reason','병력청취','C 내원 계기',/필요(를|성을)?느끼|본인이?.{0,6}(원해|오고싶|결심|직접)|누가.{0,6}(권|가보라|데려)|스스로.{0,6}(오|오시|병원)|자발적|직접.{0,4}오/,'딸이 가 보라고 해서요... 저도 이러다 안 되겠다 싶었어요.','병원에는 본인이 필요를 느끼셔서 오신 건가요?'),
+ Q('a_interest','우울 증상','흥미 저하',/흥미|관심|재미|즐거|즐겁|하고싶은|의욕|좋아하시던/,'...아무것도 재미가 없어요.','평소 관심 갖던 일에도 흥미가 없어지셨나요?'),
+ Q('a_sleep','우울 증상','수면',R(/(?<![가-힣])잠|잠(은|을|이|에)|수면(?!제)|주무|불면|자주깨|깨(요|세|시|나)|못자/,/안자도|필요없/),'잠들기가 어렵고 자주 깨요.','잠은 어떻게 잘 주무시고 계세요?'),
+ Q('a_agit','우울 증상','불안·초조 (정신운동)',/불안|초조|안절부절|가만히못|조마조마|무섭|공포|두려/,'불안하고... 가끔은 죽을 것 같이 무서워요.','불안하거나 초조한 기분이 들지 않으세요?'),
+ Q('a_appetite','우울 증상','식욕·체중',ANY(/입맛|식욕|밥맛|먹(고)?싶|드시는양|식사량|밥은.{0,4}(잘|드시)/,K.wt),'입맛이 없어서 잘 안 먹어요. 체중은 크게 변하진 않았어요.','입맛은 좀 어떠세요? 체중이 크게 변하진 않으셨나요?'),
+ Q('a_fatigue','우울 증상','피로·기력 저하',R(ANY(K.fatigue,/힘이?없|기운/),/안자도|잠을?안자|팔|다리/),'네... 늘 피곤하고 기운이 없어요.','몸이 이전에 비해 힘이 없거나 피로하신가요?'),
+ Q('a_guilt','우울 증상','무가치감·죄책감',/쓸모|가치|죄책|자책|내탓|제탓|본인탓|미안|못난|자존감|한심/,'...제가 쓸모없는 사람 같아요. 다 제 탓 같고요.','자신이 쓸모없는 존재라는 생각이 드시나요?'),
+ Q('a_conc','우울 증상','집중력 저하',/집중|건망|깜빡|기억력|정신이?없|멍하/,'집중이 안 되고 자꾸 깜빡해요.','요새 집중력이 떨어지거나 건망증이 심해지진 않으셨나요?'),
+ Q('a_si','자살 위험 평가','자살 사고',/지금도.{0,6}(그런생각|죽고)|자살|죽고싶|죽을생각|죽는생각|살고싶지|극단적|목숨|스스로.{0,6}(해치|해하)|사라지고싶|삶을?끝/,'...네. 죽고 싶다는 생각을 자주 해요.','자살에 대해서도 생각을 하시나요?'),
+ Q('a_plan','자살 위험 평가','자살 계획',/계획|방법|구체적|어떻게.{0,6}(죽|하려|하실|할지)|생각해두|준비(해|하신|를)/,'...구체적으로 세워 둔 건 없어요.','계획을 세운 적은 있으신가요?'),
+ Q('a_attempt','자살 위험 평가','자살 시도',R(/시도|실행|실제로|행동으로|해보신적|옮기신적|약을?.{0,4}(많이|한꺼번|모아)/,/생각해보|계획|방법/),'...4개월 전에 집에 있던 진통제 같은 약을 한꺼번에 먹었어요. 딸이 발견해서... "이렇게 살아서 뭐 하나" 싶었어요.','실제로 시도하신 적이 있으신가요?'),
+ Q('a_mania','감별 증상','조증: 들뜬 기분',/들떠|들뜬|기분이?.{0,4}(너무)?좋|무엇이든할수|뭐든지?할수|날아갈|에너지가?넘|자신감이?넘|신나/,'아니요, 그런 적은 없어요.','기분이 들떠서 무엇이든 할 수 있는 기분이 드시나요?',{neg:1}),
+ Q('a_nosleep','감별 증상','조증: 잠 욕구 감소',/안자도|잠이?필요없|잠을?안자.{0,6}(괜찮|안피곤|멀쩡)/,'아니요, 그런 적은 없어요.','잠을 안 자도 피곤하지 않은 적은 있으신가요?',{neg:1}),
+ Q('a_impulse','감별 증상','조증: 충동적 행동',/충동|일을?.{0,2}벌|돈을?.{0,4}(많이|막|펑펑)|과소비|쇼핑|무리하게/,'아니요, 그런 적은 없어요.','충동적으로 일을 벌인 적은 있으신가요?',{neg:1}),
+ Q('a_psychosis','감별 증상','정신병적 증상: 환청·환시·망상',/안보이는|보이거나|들리거나|환청|환시|헛것|목소리가?들|누가.{0,6}(감시|쫓|해치|욕)|망상|이상한소리/,'아니요, 그런 건 없어요.','다른 사람에게는 보이지 않는 것이 보이거나 들리진 않으세요?',{neg:1}),
+ Q('a_thy','감별 증상','내과: 갑상샘 (추위·체중증가)',ANY(K.coldInt,/체중이?.{0,2}(늘|증가)|살이?(찌|쪘)|몸이?.{0,2}(붓|부었)/),'아니요, 추위는 안 타요.','이전보다 추위를 더 많이 타지는 않으신가요?',{neg:1}),
+ Q('a_weak','감별 증상','내과: 팔다리 힘빠짐',/(팔|다리|팔다리).{0,4}(힘|기운)|힘이?빠|힘빠|마비/,'팔다리 힘이 빠지는 건 아니에요.','팔다리에 이전보다 힘이 빠지시진 않나요?',{neg:1}),
+ Q('f_season','병력청취','F 계절 변화',/계절|겨울|(?<![가-힣])봄|가을|여름|날씨.{0,4}(따라|영향)/,'계절은 상관없어요.','계절에 따라서 기분 변화가 심해지는 시기가 있으세요?',{neg:1}),
+ Q('f_grief','병력청취','F 사별·이별',/돌아가|사별|헤어|이별|잃으|잃었|떠나보|상실/,'아니요, 최근엔 그런 일은 없었어요.','최근에 지인이 돌아가셨거나 헤어진 적이 있나요?',{neg:1}),
+ Q('stress','병력청취','F·사 스트레스',R(K.stress,ANY(K.ADVICE,/될만한|큰스트레스|계기|사건/)),'네... 원래도 잘 받는 편이고, 요즘은 더해요.','원래 스트레스를 많이 받으시는 편인가요?'),
+ Q('f_birth','병력청취','F 출산·산후',/출산|아기|산후|애를?낳|아이를?낳/,'아니요, 출산은 오래전 일이에요.','실례가 안 된다면, 최근에 출산을 하셨나요?',{neg:1}),
+ STD.event('...2년 전에 받았는데 이상 없었어요.'),
+ STD.msum('...네.'),
+ {id:'body',m:R(/(신체적으로|몸(이|에|은)?).{0,6}불편/),ans:'...수술하고 나서 배가 계속 아파요.'},
+ {id:'daily',m:R(/하루를?.{0,4}어떻게(보내|지내)/),ans:'...집안일도 거의 못 하고 누워만 있어요.'},
+ Q('surg','과거력·사회력','외: 수술·외상',ANY(K.surg,/머리.{0,4}(다치|부딪)/),'6개월 전에 췌장 양성 종양 수술을 받았어요. 그 뒤로 배가 계속 아파요. 머리를 다친 적은 없어요.','수술 받으셨거나 머리 다친 적 있으신가요?'),
+ STD.pmh('췌장 혹 말고는... 20년 전에 우울증 진단을 받은 적이 있어요.',/다른진단|질병|진단받은?(병|질환)/),
+ Q('psyhx','과거력·사회력','과: 이전 정신과 진료',R(/정신과|정신건강|심리상담|상담받|심리치료|우울증.{0,4}(진단|치료|약)|치료(는|를)?.{0,4}받(으셨|았)/,PEOPLE),'20년 전에 우울증으로 정신과에서 치료받았어요.','이전에 정신과 진료 받으신 적 있으세요?'),
+ Q('meds','과거력·사회력','약: 복용 약물·임의 중단',R(ANY(K.meds,/약.{0,6}(끊|중단|그만|안드|안먹)|우울증약|왜끊|끊으셨/),K.ADVICE),'우울증 약을 먹다가... 두 달 전에 제가 그냥 끊었어요. 배 아픈 데 먹는 약은 먹고 있어요.','현재 복용하시는 약이 있나요?'),
+ STD.job('주부예요.'),
+ STD.sub('술은 안 마셔요.','담배는 안 피워요.','커피는 하루 한 잔 마셔요.'),
+ STD.diet('입맛이 없어서 대충 먹어요.'),STD.exer('운동은 안 해요.'),
+ Q('fam','과거력·사회력','가: 가족관계·정신과 가족력',ANY(K.fam,/남편|딸|시댁|관계는|사이는|사이가|있으신분|계신분/),'언니가 우울증으로 정신과에 다녔어요... 오빠랑 남동생은 스스로 세상을 떠났고요. 남편은 도움이 안 되고, 그나마 딸이 의지가 돼요.','가족관계는 어떠세요? 가족 중 정신과 진료를 받으신 분이 있으신가요?'),
+ Q('mens','과거력·사회력','여: 월경·기분과의 관련',/생리|월경|폐경|그날|주기/,'아직 폐경은 안 했고요, 생리랑 기분은 상관없는 것 같아요.','월경은 규칙적으로 하세요? 기분 변화가 월경 주기와 관련 있으신 것 같나요?'),
+ STD.age('쉰셋이에요.'),
+ STD.e_emp('협조해주셔서 감사합니다. 기분이 우울해서 많이 힘드셨겠어요.',t=>/놀라|걱정|힘드셨|불편하셨/.test(t)?'...네.':'...아니요, 괜찮았어요.'),
+ {id:'sum',ph:2,only2:1,m:R(K.sum),ans:'...네, 맞아요.'},
+ E('e_dx','추정 진단: 주요우울장애',t=>/우울증|우울장애|주요우울/.test(t)&&SUS.test(t),'...그렇군요.','주요우울장애가 가장 의심됩니다.'),
+ E('e_scale','검사: 우울증 척도검사',/척도|설문|질문지|평가지|검사지|우울증.{0,4}검사/,'...네.','정확한 진단을 위해 우울증 척도검사를 하겠습니다.'),
+ E('e_tft','검사: 갑상샘 기능검사',/갑상(샘|선)/,'...네.','갑상샘 기능검사도 하겠습니다.'),
+ E('e_ad','치료: 항우울제',/항우울제|우울증약|약물치료|약을?(드시|처방|쓰|복용)|약.{0,4}(치료|드릴)/,'...네.','우울증이 확진되면 항우울제 치료를 하겠습니다.'),
+ E('e_onsetrx','항우울제: 2~3주 후 효과',/(2|이)-?(3|삼)주|23주|이삼주|2주.{0,4}3주|몇주(뒤|후|지나)|바로.{0,4}(효과|듣)/,null,'약은 2~3주 뒤부터 효과가 나타납니다.'),
+ E('e_6mo','항우울제: 6개월 이상 복용',/6개월|육개월|반년/,'그렇게 오래요... 네, 먹어 볼게요.','적어도 6개월 이상 꾸준히 드시는 것이 중요합니다.'),
+ E('e_cbt','치료: 인지행동치료',/인지행동|상담치료|심리치료|면담치료|상담도/,null,'인지행동치료도 같이 진행하겠습니다.'),
+ E('e_admit','치료: 자살사고로 입원 권고',/입원/,'입원하면 상태가 좋아질 수 있는 건가요?','자살 생각이 있으셔서 입원 치료를 권해드립니다.',{ans2:'...네.'}),
+ E('e_prog','예후: 치료하면 호전',/호전|좋아질수|나아질수|회복|좋아지실|나아지실|좋아집니다|나아집니다/,null,'지금부터 잘 치료 받으시면 충분히 호전될 수 있습니다.'),
+ E('e_ex','교육: 운동·산책',ANY(K.exer,/걷는|햇빛|햇볕/),'...해 볼게요.','주 3회 정도 운동이나 산책이 도움이 됩니다.'),
+ E('e_stressm','교육: 스트레스 해소·긍정적 생각',/스트레스|긍정|해소|취미/,null,'건강한 스트레스 해소 방법을 찾아보세요.'),
+ E('e_warn','교육: 악화·자살 생각 시 바로 내원',/(심해지|자살|죽고싶|나빠지).{0,24}(바로|즉시|꼭|언제든|곧바로).{0,8}(내원|오|와|연락|병원)|바로내원|즉시.{0,4}(내원|오|와)|언제든.{0,6}(연락|오|와)/,'...네.','증상이 심해지거나 자살 생각이 드시면 바로 내원해주세요.'),
+ E('e_family','교육: 가족에게 알리고 약은 가족이 보관',/따님|가족(이|분|에게|께).{0,10}(보관|설명|도움|알리|지켜)|약은?.{0,6}(보관|맡기)/,'...네, 딸한테 얘기할게요.','따님께도 오늘 상황을 설명드리고, 집에 있는 약은 가족이 보관하도록 도움을 요청드려도 될까요?'),
+ E('e_gi','계획: 수술 후 복통은 외과·소화기내과 협진',/외과|소화기내과|복통.{0,10}(확인|진료|협진|같이)/,'...네, 배 아픈 것도 같이 봐 주시면 좋겠어요.','수술 후 계속되는 복통은 외과·소화기내과와 함께 확인해 보겠습니다.'),
+ STD.e_q('...아니요.'),STD.hh2(),
+  ],
+  required:[],
+  findings:{},
+  examExtra:{},
+ },
+ ra:{
+  meta:{cc:'손가락 관절이 아파요',name:'나혜숙',extra:{companion:'남편은 가게 보느라 못 오고 혼자 왔어요.',elsewhere:'동네 정형외과에서 진통제를 받아 먹었는데 이제 잘 안 들어요.',worry:'관절이 이러다 굳어 버릴까 봐 걱정돼요.'},look:{sex:'f',age:58,hair:'perm',hairColor:'#2c2420',grey:.2,build:'heavy',top:'apron',topColor:'#8a6f5c',apron:'#e9e2d3',bottom:'#4b4f58',skin:'#f2cdb0'},pitch:.95,ttsVoice:'airy',limit:12*60,
+   wait:'(진료실 의자에 앉아 손을 주무르며 기다리고 있습니다. 인사부터 시작하세요.)',
+   story:'넉 달 전부터 손가락 마디가 콕콕 쑤시듯이 아프더니, 두 달 전엔 왼쪽 손목, 한 달 전엔 오른쪽 발가락까지 아파요. 진통제도 이젠 잘 안 들어요.',
+   nothing:'아니요, 그것 말고는... 요즘 눈이랑 입이 좀 말라요.',
+   note:[['환자','나혜숙, 58세 여성, 남편과 식당 운영'],['내원 이유','4개월 전부터 손가락 관절이 아픔'],['활력징후','모두 정상']]},
+  items:[
+ STD.intro(),STD.name('나혜숙이에요. 등록번호는 0123456이에요.'),
+ STD.cc('넉 달 전부터 손가락 관절이 아프더니 손목이랑 발가락까지 아파서 왔어요.'),
+ STD.emp('네, 많이 불편해요.','많이 불편하시겠어요.'),
+ STD.other('요즘 눈이랑 입이 많이 말라요.'),STD.agenda('관절 통증 관련하여 10분 정도 면담하려는데 괜찮으신가요?'),STD.hh0(),
+ Q('onset','병력청취','O 언제부터',R(K.onset,/어디|어느부위|더(아프|심)|중에|중언제/),'4개월 전에 손가락부터 아프기 시작했어요. 두 달 전엔 왼쪽 손목, 한 달 전엔 오른쪽 발가락도요.','언제부터 아프셨나요?'),
+ STD.sudden('서서히 아파졌어요.'),
+ Q('loc','병력청취','L 아픈 관절 모두',R(/양쪽(인가|이같이|다)|짚어|끝마디|큰관절|아픈(관절|곳|데|부위).{0,6}(모두|다|어디|전부)|어느(관절|마디)|어느.{0,4}(손가락|마디|관절|발가락)|어디어디|관절.{0,6}(어디|모두|전부)|어디(가|가요|가아프)|다른(부분|관절|데|곳)은.{0,4}(괜찮|어떠)/,/퍼지|퍼졌|옮겨|오셨|불편해서/),
+  '오른손은 둘째, 셋째, 넷째 손가락, 왼손은 엄지, 셋째, 넷째 손가락 마디가 아파요. 왼쪽 손목이랑 오른쪽 셋째, 넷째 발가락도요.','아픈 관절을 모두 말씀해주시겠어요? 다른 부분은 괜찮으신가요?'),
+ Q('spread','병력청취','L 퍼지는지',/퍼지|퍼졌|번지|번졌|방사|옮겨|다른(쪽|곳|데)으로/,'손가락에서 시작해서 손목, 발가락으로 옮겨 갔어요.','아픈 곳이 다른 쪽으로 퍼지진 않았나요?'),
+ Q('d_am','병력청취','D 아침 뻣뻣함(조조강직)과 지속 시간',t=>(/아침|일어나(면|서|셨)|기상/.test(t)&&/뻣뻣|굳|강직|뻑뻑|잘안움직|안움직|경직/.test(t)||/풀리(세|나|시)|얼마나가(나|요)/.test(t))&&!/허리/.test(t),'네, 아침에 일어나면 손이 뻣뻣해서 두 시간쯤은 잘 안 움직여요.','아침에 뻣뻣해지나요? 얼마나 지속되나요?',{hidden:1}),
+ {id:'d_vague',m:R(/(아침|밤|저녁|낮|하루중).{0,10}(언제|어느|더)|언제.{0,6}더아프|(아침|밤)이랑.{0,4}(밤|아침|저녁)/,/뻣뻣|굳|강직|뻑뻑/),ans:'글쎄요... 하루 종일 아파요.'},
+ STD.course('네, 점점 심해져요. 처음엔 만지면 아팠는데 이젠 가만히 있어도 아파요.'),
+ STD.exp('아니요, 이런 건 처음이에요.',null,1),
+ Q('ex_rx','병력청취','Ex 진통제 복용과 효과',/치료(는|를)?.{0,4}받|진통제|진통.{0,2}약|약.{0,4}(드셔보|먹어보|드셨|효과)|효과(는|가)?.{0,4}(어땠|있|없)/,'진통제를 먹으면 괜찮았는데, 이제는 효과가 없어요.','진통제 드셨나요? 효과는 어땠나요?'),
+ Q('c_pain','병력청취','C 통증 양상',R(/안쪽|깊은|관절주변|양상|찌르|콕콕|쑤시|타는|어떤느낌|어떻게아프|어떤통증|통증이?어떻|어떤식으로아/,/몇점|점수/),'콕콕 쑤시듯이 아파요.','통증의 양상이 어떤가요? 콕콕 찌르는 듯하거나 타는 듯하거나요.'),
+ Q('c_nrs','병력청취','C 통증 정도 (NRS)',/몇점|점수|10점|십점|nrs|얼마나.{0,2}(아프|아파)|통증.{0,4}(정도|강도)|가장아픈/,'5에서 6점 정도요.','가장 심한 고통을 10점이라고 할 때 몇 점 정도인가요?'),
+ Q('c_tender','병력청취','C 압통',/눌렀을때|누르면|누를때|압통|만지면|건드리면/,'네, 누르면 아파요.','눌렀을 때 아프신가요?'),
+ Q('c_red','병력청취','C 발적·열감·부기',/발적|빨갛|빨개|붉|열감|뜨겁|뜨끈|화끈|부었|부어|붓|부종|퉁퉁/,'네, 빨갛고 열감도 있고 부었어요.','발적이나 열감은 있나요?'),
+ Q('c_rom','병력청취','C 움직임 제한·관절 소리',/움직이(는게|기|기가|실때).{0,4}(힘들|어렵|어려우|불편|아프)|소리|뚝뚝|우두둑|잘안움직|굽히|구부리|펴지/,'움직이기 힘들어요. 소리는 안 나요.','관절 움직이는 게 힘들거나 움직일 때 소리가 나나요?'),
+ STD.adl('양치할 때도 아프고, 발가락 때문에 걸을 때도 아파요. 식당 일이 너무 힘들어요.'),
+ Q('a_sys','동반 증상','전신: 발열·오한·피로·체중변화',ANY(K.fever,K.sweat,K.fatigue,/(체중|몸무게|살).{0,4}(변화|변하|줄|늘|빠|찌)|살이?(빠|찌)/),'열은 없는데 요즘 많이 피곤해요. 체중은 그대로예요.','열이 나거나 오한이 들진 않으세요? 피로하거나 체중이 줄진 않으셨나요?'),
+ Q('a_lung','동반 증상','류마티스: 호흡곤란·마른기침',ANY(K.dyspnea,/마른기침|기침|숨쉬기/),'아니요, 숨차거나 기침하진 않아요.','숨쉬기 힘들거나 마른기침이 나오진 않으세요?',{neg:1}),
+ Q('a_sicca','동반 증상','쇼그렌: 눈마름·입마름',/눈.{0,4}(마르|말라|건조|뻑뻑|모래|까끌)|입.{0,4}(마르|말라|건조|바싹)|안구건조|구강건조|인공눈물|입마름|눈마름/,'네, 눈이 모래알 들어간 것처럼 건조해서 인공눈물을 넣고 있어요. 입도 말라요.','눈이나 입마름이 있나요?'),
+ Q('a_behcet','동반 증상','베체트: 구강·성기 궤양',/궤양|헐었|헐거|헐지|헌데|입병|구내염|성기|충혈/,'아니요, 그런 건 없어요.','입안이나 성기 쪽에 궤양이 새로 생겼나요?',{neg:1}),
+ Q('a_lupus','동반 증상','루푸스: 피부 발진·햇빛 알레르기',/발진|두드러기|햇빛|햇볕|자외선|피부(에|가).{0,4}(뭐|붉|빨)/,'아니요, 피부는 괜찮아요.','피부에 발진이 생기거나 햇빛 알레르기 있으신가요?',{neg:1}),
+ Q('a_raynaud','동반 증상','루푸스: 레이노 현상',/레이노|하얗게|파랗게|창백|추울때|색이?(변|바뀌)|손끝.{0,6}(색|변|하얗|파랗)|차가운물|찬물|추운곳/,'아니요, 그런 적은 없어요.','차가운 물에 손을 담그거나 추운 곳에서 손끝이 하얗게 변한 적이 있나요?',{neg:1}),
+ Q('a_react','동반 증상','반응 관절염: 빈뇨·배뇨통·설사·감기',/소변|오줌|배뇨|화장실|설사|감기|몸살/,'아니요, 소변도 괜찮고 감기도 안 걸렸어요.','소변을 자주 보시거나 소변 볼 때 통증이 있나요? 최근에 감기 걸린 적 있으신가요?',{neg:1}),
+ Q('a_fibro','동반 증상','섬유근통: 우울·수면장애',K.psy,'손이 아파서 좀 우울하긴 한데 심하진 않아요.','우울하거나 잠에 들기 어렵진 않으세요?'),
+ Q('a_oa','동반 증상','골관절염: 키·몸무게',R(/키(와|랑|가|는|도|좀|몇)|몸무게|체중이?(얼마|어떻게|몇)|신장이?(얼마|어떻게|몇)/,/(체중|몸무게).{0,4}(줄|빠|늘|변|감소|증가)/),'키는 158이고 몸무게는 55킬로예요.','키와 몸무게가 어떻게 되나요?'),
+ Q('f_fac','병력청취','F 나아지거나 심해지는 때 (휴식·사용)',/손을?많이|면.{0,4}(나아|심해|좋아|괜찮|덜)|좋아지거나|나빠지거나|어떨때|나아지거나|심해지거나|쉬면|쉬실때|쉴때|움직이면|손.{0,2}(쓸|쓰실)때|일하실때|일할때/,'설거지나 요리처럼 손을 쓸 때 많이 아프고, 요즘은 서 있을 때도 아파요. 쉬어도 별로 안 나아요.','특별히 통증이 나아지거나 심해지는 때가 있나요? 쉬면 괜찮아지시나요?'),
+ Q('f_alc','병력청취','F 과음·과식',/과음|과식|많이드셨|과하게드|폭식/,'아니요, 그런 건 상관없어요.','전날 과음을 하시진 않았나요?',{neg:1}),
+ STD.event('작년에 받았는데 이상 없었어요. 골밀도 검사는 안 한 것 같아요.',/골밀도/),
+ STD.surg('관절 수술이나 다친 적은 없어요. 예전에 제왕절개만 했어요.','관절 수술 받으셨거나 다친 적 없으신가요?'),
+ Q('pmh','과거력·사회력','과: 기저질환 (고혈압·당뇨처럼 구체적으로)',R(/고혈압|혈압이?(높|있)|당뇨|갑상(선|샘)|간염|결핵|고지혈|콜레스테롤/,PEOPLE,PEOPLE),'아, 고혈압이 있어요. 2년 전부터 약 먹고 있고 잘 조절되고 있어요.','고혈압이나 당뇨 같은 진단받은 질환 있으신가요?',{hidden:1}),
+ {id:'pmh_vague',m:R(K.pmh,PEOPLE,PEOPLE),ans:'글쎄요... 어떤 거요?'},
+ Object.assign(STD.meds('혈압약이랑 소염진통제, 콘드로이친, 비타민D, 폐경 영양제 먹어요. 약은 잘 챙겨 먹어요.',/약잘|영양제|비타민|이뇨제/),{hidden:1}),
+ STD.job('남편이랑 식당을 한 5, 6년째 하고 있어요.'),STD.stress('통증이 조절이 안 돼서 그게 스트레스예요.'),
+ STD.sub('일주일에 두세 번, 가족들이랑 맥주 한 캔 정도 마셔요.','담배는 안 피워요.','커피는 하루 두세 잔 마셔요.',/과음|과식/),
+ STD.diet('식사는 골고루 해요.'),STD.exer('쉬는 날 가끔 운동해요.'),
+ STD.fam('아버지는 고혈압이 있으셨고, 어머니는 퇴행성 관절염이랑 척추 질환이 있으셨어요.','가족 중 관절염이나 류마티스 질환 있으신 분 있나요?'),
+ Q('meno','과거력·사회력','여: 폐경 여부',/폐경|생리|월경|갱년기|유산|임신/,t=>{const a=[];if(/폐경|생리|월경|갱년기/.test(t))a.push('5년 전에 폐경했어요.');if(/유산|임신/.test(t))a.push('유산한 적은 없어요.');return a.join(' ');},'혹시 폐경은 하셨나요? 유산하신 적 있나요?'),
+ STD.age('쉰여덟이에요.'),
+ Q('d_day','병력청취','D 하루 중 언제 아픈지',R(/하루중|언제.{0,4}(가장|제일|더)아프|아침에?더아프/,/뻣뻣|굳/),'하루 종일 아파요.','하루 중 언제 가장 아프세요?'),
+ Q('a_back','동반 증상','강직척추염: 염증성 허리 통증',/허리/,'허리는 괜찮아요.','아침에 허리가 뻣뻣하고 아프지는 않나요?',{neg:1}),
+ STD.msum(),
+ STD.hh1(),STD.consent(),STD.vs('네.','오늘 측정한 활력징후는 정상입니다.'),
+ STD.e_emp('협조해주셔서 감사합니다. 관절이 아파 많이 불편하셨겠어요.'),
+ STD.e_sum('정리해보자면, 4개월 전부터 손가락, 왼쪽 손목, 오른쪽 발가락 관절이 쑤시듯 아프고 점점 심해졌네요. 맞으신가요?'),
+ E('e_dx','추정 진단: 류마티스 관절염',t=>/류마티스.{0,2}(관절염|관절)|류마티즘|류머티스/.test(t)&&SUS.test(t),'치료하면 괜찮아질 수 있나요?','류마티스 관절염이 가장 의심됩니다.',{ans2:'네, 알겠습니다.'}),
+ E('e_dx2','추정 진단: 쇼그렌 증후군',t=>/쇼그렌|쇼그랜/.test(t)&&SUS.test(t),null,'눈과 입이 건조하셔서 쇼그렌 증후군도 의심됩니다.'),
+ E('e_xray','검사: 관절 X선',R(/x-?ray|엑스레이|엑스선|x선|사진|촬영/,/흉부|가슴|폐(?!경)|cxr/),'네, 검사 받을게요.','관절 부위 X선 검사를 하겠습니다.'),
+ E('e_cxr','검사: 흉부 X선',t=>/흉부|가슴|폐(?!경)|cxr/.test(t)&&/x-?ray|엑스레이|엑스선|x선|사진|촬영|cxr/.test(t),'네.','류마티스 관절염은 폐도 침범할 수 있어 흉부 X선도 찍겠습니다.'),
+ E('e_rf','검사: 류마티스 인자',/류마티스인자|류마티스.{0,2}(검사|수치)|(?<![a-z])rf|항체/,'네, 검사 받을게요.','혈액검사로 류마티스 인자를 확인하겠습니다.'),
+ E('e_esr','검사: 염증 수치',/염증수치|염증반응|염증.{0,2}검사|crp|esr|적혈구침강/,null,'염증 수치도 확인하겠습니다.'),
+ E('e_med','치료: 소염제·항류마티스 약물',/일찍치료|변형|생물학적|항류마티스|류마티스약|소염제|소염진통|염증.{0,6}(조절|줄이|잡).{0,8}(약|치료)|약물치료|면역억제/,null,'진단되면 염증 조절을 위한 약물 치료가 필요합니다.'),
+ E('e_pain','치료: 지금 통증을 줄이는 진통제',R(/진통제|통증.{0,8}(줄이|줄여|덜|가라앉)/,/효과|드셨|드시고|먹어도/),'네, 지금 너무 아파서요.','우선 지금 통증을 줄이기 위해 진통제를 처방해드리겠습니다.'),
+ E('e_prog','예후: 치료하면 호전',/호전|좋아질수|나아질수|좋아지실|나아지실|회복/,null,'지금부터 잘 치료 받으시면 호전되실 수 있습니다.'),
+ E('e_rest','교육: 무리하지 않기·충분한 휴식',/무거운|냄비|따뜻한물|무리가?가는|무리(하게|하지|하시|해서)|휴식|충분히쉬|쉬(세요|어주|시는게)|과하게/,null,'관절을 무리하게 움직이지 마시고 충분히 쉬어주세요.'),
+ E('e_ex','교육: 적당한 운동',K.exer,null,'적당한 운동은 통증 조절에 도움이 됩니다.'),
+ E('e_smoke','교육: 금연',/금연|(담배|흡연).{0,20}(끊|줄|피|삼가|그만|안|악화)/,null,'흡연은 피해주세요.'),
+ E('e_tears','교육: 인공눈물',/인공눈물|안약|눈물약/,null,'눈은 인공눈물을 자주 넣어주세요.'),
+ E('e_oral','교육: 구강 관리',/구강|양치|입안.{0,4}(관리|청결|헹)|치과|입.{0,2}(관리|헹)/,null,'구강 관리도 잘 해주세요.'),
+ E('e_fu','교육: 주기적 검진',/주기적|정기적|정기검진|건강검진/,null,'다른 장기에도 영향을 줄 수 있어 주기적으로 검진 받으세요.'),
+ STD.e_q(),STD.hh2(),
+  ],
+  required:['t_eye','t_mouth','t_ulcer','goodside','t_j_fing_insp','t_j_fing_palp','t_j_fing_act','t_j_fing_pas','t_j_fing_crep','t_j_wrist_insp','t_j_wrist_palp','t_j_wrist_act','t_j_wrist_pas','t_j_wrist_crep','toebed','t_j_toe_insp','t_j_toe_palp','t_j_toe_act','t_frash','t_turgor','t_lausc','t_heart'],
+  findings:{
+   t_mouth:{find:'구강 점막 건조 소견 없습니다.'},
+   t_j_fing_insp:{find:'오른손 2·3·4번째, 왼손 1·3·4번째 손가락의 MCP·PIP 관절에 발적과 부종이 있습니다. 변형은 없습니다.',flag:1},
+   t_j_fing_palp:{find:'같은 관절에 열감과 압통이 있습니다.',flag:1},
+   t_j_fing_act:{find:'움직일 수는 있으나 움직일 때 아파합니다.',flag:1},
+   t_j_fing_pas:{find:'수동 운동 범위는 유지되나 움직일 때 아파합니다.',flag:1},
+   t_j_wrist_insp:{find:'왼쪽 손목이 약간 부어 있습니다. 변형은 없습니다.',flag:1},
+   t_j_wrist_palp:{find:'왼쪽 손목을 누르면 아파합니다. 압통 있습니다.',flag:1},
+   t_j_wrist_act:{find:'왼쪽 손목 능동 운동 범위가 줄어 있고, 굽힐 때 아파합니다.',flag:1},
+   t_j_wrist_pas:{find:'왼쪽 손목 수동 운동 범위도 줄어 있습니다.',flag:1},
+   t_j_wrist_res:{find:'왼쪽 손목에 힘을 주면 아파합니다.',flag:1},
+   t_j_toe_insp:{find:'오른쪽 3·4번째 발가락이 약간 붉고 부어 있습니다. 변형은 없습니다.',flag:1},
+   t_j_toe_palp:{find:'오른쪽 3·4번째 발가락에 열감과 압통이 있습니다.',flag:1},
+   t_j_toe_act:{find:'발가락은 움직일 수 있으나 오른쪽은 움직일 때 아파합니다.',flag:1}},
+  examExtra:{
+   goodside:{label:'관절: 안 아픈 쪽부터 진찰',tip:'안 아프신 쪽부터 먼저 확인하겠습니다.',bad:1},
+   toebed:{label:'발가락: 침대에 올라가 보여주도록 안내',tip:'발가락 관절도 침대에 앉아서 보여주시겠어요?'}},
+ },
+ vax:{
+  meta:{cc:'예방접종 상담',name:'김지우',manner:'환자 본인이 아니라 김지우(만 6세 남아)의 어머니로서 대답한다. 아이는 밖에서 할머니와 기다린다.',extra:{records:'수첩은 이사하면서 잃어버려서 기록을 못 가져왔어요.',companion:'지우랑 같이 왔고, 지우는 밖에서 할머니랑 기다리고 있어요.',home:'아침에 지우 열을 재 봤는데 없었어요.',ate:'지우는 아침 잘 먹고 왔어요.',slept:'지우는 어젯밤에 잘 잤어요.',elsewhere:'아니요, 다른 데서는 상담 안 받았어요.',worry:'한꺼번에 많이 맞으면 지우가 힘들까 봐 걱정돼요.',allergy:'지우는 약이나 음식 알레르기 없어요.'},label:'김지우 어머니',look:{sex:'f',age:44,hair:'bob',hairColor:'#3a2b24',top:'blouse',topColor:'#7d6aa0',bottom:'#3f4552'},pitch:1,ttsVoice:'airy',limit:12*60,
+   wait:'(아이 어머니가 진료실 의자에 앉아 기다리고 있습니다. 아이는 밖에서 할머니와 기다립니다. 인사부터 시작하세요.)',
+   story:'지우가 내년에 초등학교에 들어가서 입학 전 예방접종 때문에 왔어요. 이사하면서 수첩을 잃어버려서 뭘 맞았는지 잘 모르겠어요.',
+   nothing:'아니요, 그것 말고는 없어요.',
+   note:[['대상','김지우, 만 6세 남아 (2020년 10월생). 어머니가 대신 상담 (아이는 밖에서 할머니와 대기)'],['내원 이유','초등학교 입학 전 예방접종 상담'],['활력징후','모두 정상'],['참고','실제 시험에서 주는 성장곡선, 발달표, 예방접종표는 이 페이지에 싣지 않았습니다.']]},
+  items:[
+ STD.intro(),
+ Q('name','도입','환자 확인 (성함·등록번호)',R(K.name,/아이|아기|애기|지우|생년월일|몇살|나이/),'지우 엄마예요. 아이 등록번호는 1357924예요.','환자분 성함과 등록번호가 어떻게 되세요?'),
+ Q('cc','도입','내원 이유 묻기',R(K.cc,ANY(K.ccNot,/접종|주사|가지고|수첩/)),'지우가 내년에 초등학교에 들어가서 예방접종 상담 받으러 왔어요.','오늘 어떤 일로 내원하셨나요?'),
+ STD.hh0(),
+ Q('child','병력청취','수첩: 아이 이름·생년월일 (만 나이)',/몇개월|(아이|아기|애기|자녀|아드님).{0,6}(이름|성함|생년월일|생일|몇살|나이)|생년월일|몇년생|몇살|만나이|나이가|몇월생/,'김지우예요. 2020년 10월생이라 만 여섯 살이에요.','아이 이름과 생년월일이 어떻게 되나요?'),
+ STD.agenda('입학 전에 맞아야 할 접종이 있는지 같이 확인해 보겠습니다. 10분 정도 상담하려고 하는데 괜찮으실까요?'),
+ Q('whyno','병력청취','수첩: 만 4세 이후 접종을 못 맞춘 이유',/못맞(추|춘|힌|히)|안맞(추|춘|힌)|맞히지못|(왜|이유).{0,10}(못|안)/,'바빠서 일정을 놓쳤어요. 낮에는 할머니가 봐 주셔서 다 맞은 줄 알았어요.','만 4세 이후 접종을 못 맞추신 이유가 있으셨을까요?'),
+ STD.msum(),
+ Q('which','병력청취','수첩: 어떤 예방접종 상담인지',/(어떤|무슨|어느).{0,4}(예방)?접종|(어떤|무슨).{0,6}상담|어떤주사|무슨주사/,'내년에 초등학교 들어가기 전에 맞아야 하는 예방접종이요.','어떤 예방접종에 대한 상담을 받고 싶으세요?'),
+ Q('book','병력청취','수첩: 예방접종 수첩·지금까지 맞은 접종',/4세이후.{0,6}(접종|맞)|수첩|접종.{0,4}(기록|이력|내역)|지금까지.{0,8}(접종|맞|주사)|(뭐|어떤|무슨).{0,6}(맞았|맞히|맞추|접종하셨)|빠진(거|것|접종)|다맞(았|혔|추)/,'최근에 이사하면서 수첩을 잃어버렸어요. 만 4살 전까지는 다 맞은 것 같고, 그 뒤로는 안 맞았어요. 일본뇌염은 사백신으로 맞은 것 같아요.','예방접종 수첩 가져오셨나요? 지금까지 어떤 접종을 맞았는지 기억하시나요?'),
+ Q('reaction','병력청취','수첩: 이전 접종 이상반응',R(/부작용|이상반응|(맞고|접종하고|접종후|맞은뒤|맞은후).{0,8}(문제|이상|아프|아팠|아파|열|부|괜찮|탈)|부어/,null,/가족|계신가요|있었던분/),'맞은 자리가 부어오른 적은 있는데 금방 가라앉았어요. 숨차하거나 경련한 적은 없어요.','이전 접종하고 부작용은 없었나요?'),
+ Q('now','현재 증상','현재 증상: 발열·기침·쌕쌕거림',R(ANY(K.fever,K.cough,/쌕쌕|아픈(곳|데)|아프(진|지|거나|진않)|콧물|감기|컨디션/),/맞고|접종|주사/),'아니요, 지금은 아픈 데 없어요.','지금 아픈 곳은 없나요? 열이 나거나 기침, 쌕쌕거림은 없나요?',{neg:1}),
+ Q('birth','병력청취','출생: 주수·체중·분만 방법',R(/몇주|주수|태어|출생|분만|제왕|자연분만|몇kg|몇키로|몇킬로/,/문제|이상|황달|어디|몇년|인큐베이터|중환자/),'40주에 3킬로로 자연분만했어요. 그때 제가 서른여덟이었어요. 태어날 때 키는 기억이 잘 안 나요.','몇 주에 몇 kg으로 태어났나요? 자연분만 하셨나요?'),
+ Q('birthprob','병력청취','출생: 출생 후 문제',R(/(태어나|출생|낳)(서|고|은|을).{0,8}(문제|이상|아프|탈)|출생.{0,4}(문제|이상)|황달|신생아.{0,4}(때|문제|이상)|인큐베이터|중환자실/,/대사이상|검사/),'신생아 황달이 있었는데, 그 외에는 괜찮았어요.','태어나서 따로 문제는 없었나요?'),
+ Q('growth','병력청취','성장: 현재 키·몸무게, 1년 성장 속도',R(/키(가|는|랑|와|도|몇)|몸무게|성장|자라|1년에.{0,6}(크|자라|cm|센티)|크고있|잘크|몇cm|몇센티/,/태어|출생/),'118센티에 23킬로예요. 또래랑 비슷하고, 1년에 4~5센티씩 크고 있어요.','지금 키랑 몸무게가 어떻게 되나요? 1년에 몇 cm씩 크나요?',{card:{where:'성장곡선',text:'키 118cm, 몸무게 23kg — 모두 50퍼센타일. 또래 평균에 맞게 정상적으로 자라고 있음.'}}),
+ Q('dev','병력청취','발달: 나이에 맞는 발달',R(/발달|또래|말(을|하는)|걷기|글씨|숫자|어울(리|려)|잘지내/,/뛰어|놀/),'발달은 정상이고 또래보다 빠르다고 들었어요. 친구들이랑도 잘 어울려요.','발달은 나이에 맞게 잘 되고 있나요?',{card:{where:'발달표',text:'대근육·소근육·언어·사회성 발달 모두 연령에 맞는 정상 발달.'}}),
+ Q('c_recent','금기 확인','생백신 금기: 최근 1개월 내 접종',/(한달|1개월|일개월|최근|요즘).{0,8}(접종|주사|백신)|다른.{0,4}(접종|주사|백신)/,'아니요, 최근에 맞은 건 없어요.','최근 1개월 안에 다른 예방접종을 맞은 적 있나요?',{neg:1}),
+ Q('c_infect','금기 확인','생백신 금기: 홍역·볼거리·풍진·수두 등 감염병',/홍역|볼거리|풍진|수두|전염병|유행성|감염병|옮는병/,'아니요, 그런 병은 앓은 적 없어요.','최근 1개월 안에 홍역, 볼거리, 풍진, 수두 앓은 적 있나요?',{neg:1}),
+ Q('c_immuno','금기 확인','생백신 금기: 면역결핍·백혈병·암',/면역결핍|면역.{0,4}(약하|약해|떨어|저하|질환|문제)|백혈병|항암|암(치료|진단|으로|이나|같은)|종양/,'아니요, 없어요.','면역결핍 질환이나 백혈병 치료 받은 적 있나요?',{neg:1}),
+ Q('c_neuro','금기 확인','사백신 금기: 신경 질환·경련',/신경(쪽|계|질환|문제)|경련|발작|열성|뇌(전증|질환)|간질/,'아니요, 경련한 적 없어요.','신경 쪽 문제나 경련한 적 있나요?',{neg:1}),
+ Q('c_heart','금기 확인','사백신 금기: 심장질환·선천성 기형',/심장|선천성|기형/,'아니요, 없어요.','심장질환이나 선천성 기형은 없나요?',{neg:1}),
+ Q('c_drug','금기 확인','사백신 금기: 스테로이드·수혈·면역억제제',/스테로이드|수혈|면역억제/,'아니요, 그런 적 없어요.','스테로이드나 수혈, 면역억제제 맞은 적 있나요?',{neg:1}),
+ Q('c_allergy','금기 확인','사백신 금기: 항생제·달걀 알레르기',/알레르기|알러지|달걀|계란|두드러기/,'아니요, 알레르기는 없어요.','항생제나 달걀 알레르기 있나요?',{neg:1}),
+ STD.surg('입원하거나 수술한 적 없어요.','최근 입원하거나 수술 받은 적 있나요?'),
+ STD.pmh('진단받은 병은 없어요.'),
+ Q('screen','과거력·사회력','과: 영유아 검진·신생아 대사이상·유전자·청력검사',/영유아|대사이상|유전자|청력|선별검사|신생아.{0,4}검사|귀검사/,'영유아 검진은 다 받았고, 신생아 대사이상 검사, 유전자 검사, 청력 검사 모두 이상 없었어요.','영유아 검진 했나요? 신생아 대사이상검사, 유전자검사, 청력검사 모두 문제 없었나요?'),
+ Q('meds','과거력·사회력','약: 복용 약·한약·건강보조식품',R(ANY(K.meds,/한약|보약|건강보조|영양제|유산균|비타민/),ANY(K.ADVICE,/스테로이드|면역억제/)),'먹는 약은 없어요. 한약이나 영양제도 안 먹어요.','현재 복용 중인 약이 있나요? 한약이나 건강보조식품은요?'),
+ Q('care','과거력·사회력','사: 양육자',/돌보|돌봐|키우|양육|봐주|봐줘|봐주시|맡기|어린이집|유치원/,'낮에는 유치원에 다니고, 오후에는 할머니가 봐 주세요.','아이는 주로 어떤 분이 돌보세요?'),
+ Q('eat','과거력·사회력','사: 식습관 (편식)',/잘먹|편식|식사|밥(을|은|도)|식습관|입맛|먹는(거|것)|가리/,'골고루 잘 먹어요.','아이는 잘 먹나요? 편식은 없나요?'),
+ Q('sleep','과거력·사회력','사: 수면',/잘자|잠(을|은|이|도)|수면|자는지|자나요|주무/,'잠도 잘 자요.','잘 자나요?'),
+ Q('play','과거력·사회력','사: 놀이·운동',R(/뛰어|놀(아|고|이|나|아요)|운동|활동적/,/무리|하지|피/),'네, 친구들이랑 뛰어노는 거 좋아하고 운동을 좋아해요.','친구들이랑 잘 뛰어노나요?'),
+ Q('travel','과거력·사회력','사: 최근 여행·여행 계획',/여행|해외|외국|출국/,'아니요, 다녀온 곳도 없고 계획도 없어요.','최근에 해외여행 다녀오셨거나 계획 있으신가요?',{neg:1}),
+ Q('job','과거력·사회력','사: 부모 직업',ANY(K.job,/부모님?.{0,4}(직업|하시는일)|남편분?.{0,4}(직업|일)/),'저는 회사에 다니고, 남편은 자영업을 해요.','실례가 안 된다면 부모님 직업이 어떻게 되시나요?'),
+ Q('fam','과거력·사회력','가: 가족 중 예방접종 이상반응',R(ANY(K.fam,/있으신분|계신분/),/유전자|부모님?.{0,4}(직업|하시는일)|임신/),'가족 중에 접종하고 문제 있었던 사람은 없어요.','가족 분들 중 예방접종 맞을 때 문제 있었던 분이 있나요?',{neg:1}),
+ Q('mpreg','과거력·사회력','여: 어머니 임신 여부',/임신/,'아니요, 임신 중은 아니에요.','혹시 임신 중이신가요?',{neg:1}),
+ STD.e_emp('질문이 많았는데 자세히 대답해주셔서 감사합니다.'),
+ E('e_today','오늘 접종: DTaP 5차·폴리오 4차·MMR 2차·일본뇌염 사백신 4차·인플루엔자 (4가지 이상 안내)',(t,w)=>{const s=w||t;return [/dtap|디티에이피|디탭|디티앞|파상풍|백일해|디프테리아/,/폴리오|소아마비/,/mmr|엠엠알|홍역|볼거리|풍진/,/일본뇌염/,/인플루엔자|독감/].filter(r=>r.test(s)).length>=4;},'네, 알겠습니다.','오늘은 DTaP 5차, 폴리오 4차, MMR 2차, 일본뇌염 사백신 4차, 인플루엔자를 맞아야 합니다.'),
+ E('e_split','두 번에 나눠 맞을 수 있음 안내',/4주간격|같은날|나눠|나누어|두번에|두차례|따로.{0,4}(맞|오)|한번에|부담/,'병원 다시 오기 힘들어서 오늘 다 맞고 갈게요.','아이에게 부담이 될 수 있어 두 번에 나눠 맞을 수도 있고, 오시기 불편하면 한 번에 맞을 수 있습니다.',{ans2:'네.'}),
+ E('e_next','다음 접종: 만 11세 성인용 Td',/독감은?.{0,6}매년|매년.{0,6}(가을|맞)|11살|11세|열한살|십일세|(?<![a-z])td|티디|성인용/,'네.','다음에는 만 11살 때 성인용 Td를 접종하면 됩니다.'),
+ E('e_book','새 수첩 발급·기록',/수첩|기록해|적어|표시/,'감사합니다.','새로 수첩 드리고 표시해드릴게요.'),
+ E('e_wait','접종 후 30분 병원에서 대기',/30분|삼십분|바로귀가|바로.{0,2}(가지|집)|대기|기다리/,'네.','예방접종 맞고 30분 동안 병원에서 기다리며 이상반응을 확인하셔야 합니다.'),
+ E('e_3h','집에서 3시간 주의 관찰',/3시간|세시간|삼시간/,null,'3시간 정도는 주의 깊게 봐주세요.'),
+ E('e_3d','3일간 관심 갖고 관찰',/3일|사흘|삼일/,null,'3일 동안은 관심 갖고 지켜봐주세요.'),
+ E('e_local','흔한 국소 반응은 저절로 좋아짐',/발적|빨갛|붓|부을|부어|흔한|저절로|알아서.{0,6}(없|좋|가라)|대부분.{0,6}(없|좋|가라)/,null,'접종 부위 발적은 흔한 반응이라 대부분 저절로 없어집니다.'),
+ E('e_warn','전신 두드러기·호흡곤란·구토·고열 시 바로 병원',/두드러기|호흡곤란|숨(이|쉬기).{0,4}(차|힘들|어렵)|구토|토하|고열|열이?많이|바로.{0,4}(병원|오|와|내원)/,'네, 그럴게요.','전신 두드러기나 호흡곤란, 구토, 고열이 나타나면 바로 병원으로 와주세요.'),
+ E('e_noex','오늘 무리한 운동 피하기',/무리한?운동|운동.{0,6}(하지|피|삼가|자제|쉬)|뛰지|뛰어놀지/,null,'오늘은 무리한 운동은 하지 않게 해주세요.'),
+ E('e_nobath','오늘 목욕 피하기',/목욕|샤워|씻기지|물놀이/,null,'오늘 목욕은 피해주세요.'),
+ E('e_site','주사 부위 만지지 않기 (감염 주의)',/주사(부위|맞은|자리)|접종(부위|한곳|자리)|만지지|긁지|감염/,null,'주사 부위에 감염이 생기지 않도록 만지지 않게 해주세요.'),
+ E('e_catchup','설명: 만 4~6세 추가접종을 아직 안 맞음 (예방접종표)',/추가접종|예방접종표|접종표|아직안맞|아직남/,'아, 그게 빠졌었군요.','예방접종표를 보시면, 만 4~6세에 맞아야 하는 추가접종을 아직 안 맞은 상태입니다.',{card:{where:'예방접종표',text:'만 4~6세 추가접종: DTaP 5차, 폴리오(IPV) 4차, MMR 2차, 일본뇌염 사백신 4차 — 미접종. 인플루엔자: 매년.'}}),
+ E('e_mmr','설명: MMR 1~2주 뒤 열·발진 가능',/(mmr|엠엠알|생백신).{0,20}(열|발진)|1~?2주.{0,6}(뒤|후).{0,10}(열|발진)/,'네, 알겠어요.','MMR은 생백신이라 1~2주 뒤 열이나 발진이 잠깐 생길 수 있습니다.'),
+ E('e_cert','증명서: 예방접종도우미·보건소에서 기록 확인·발급',/예방접종도우미|도우미|증명서|누리집|보건소/,'아, 거기서 확인할 수 있군요.','질병관리청 예방접종도우미 누리집이나 보건소에서 접종 기록을 확인하고 증명서를 발급받으실 수 있습니다.'),
+ STD.e_q(),STD.hh2(),
+  ],
+  required:[],
+  findings:{},
+  examExtra:{},
+ },
+ gdm:{
+  meta:{cc:'산전진찰에서 혈당이 높대요',name:'정다은',extra:{companion:'남편이 밖에서 기다리고 있어요.',home:'집에서는 혈당을 재 보지 않았어요.',elsewhere:'다니던 산부인과에서 검사받고 왔어요.',worry:'당뇨 때문에 아이한테 문제가 생길까 봐 걱정돼요.'},look:{sex:'f',age:26,hair:'shoulder',hairColor:'#4a3426',top:'loose',topColor:'#d0a07a',bottom:'#5a5f6e'},preg:1,pitch:1.05,ttsVoice:'airy',limit:12*60,
+   wait:'(진료실 의자에 배를 감싸고 앉아 기다리고 있습니다. 인사부터 시작하세요.)',
+   story:'10일 전에 산전진찰에서 혈당이 높다고 해서 어제 다시 검사했는데 또 높게 나왔어요. 지금 26주 4일이에요.',
+   nothing:'아니요, 그것 말고는... 요즘 하얀 분비물이 좀 나와요.',
+   note:[['환자','정다은, 임신 26주 4일, 둘째 임신'],['내원 이유','산전진찰에서 혈당이 높다는 말을 들음'],['활력징후','혈압 130/80 mmHg, 그 외 정상']]},
+  items:[
+ STD.intro(),STD.name('정다은이에요. 등록번호는 2468013이에요.'),
+ STD.cc('10일 전에 병원에서 혈당이 높다고 해서 어제 다시 검사했는데 또 높아서 왔어요.'),
+ STD.emp('네, 걱정돼요.','혈당이 높게 나오셔서 걱정 많으시겠어요.'),
+ STD.other('딱히 없는데... 요즘 하얀 분비물이 좀 나와요.'),
+ Q('conf','도입','비밀보장 안내',K.conf,'네, 알겠어요.','오늘 말씀하신 내용은 비밀이 유지되니 편하게 말씀하셔도 됩니다.'),
+ STD.agenda('관련하여 10분 정도 이야기 나눠도 괜찮을까요?'),STD.hh0(),
+ Q('ga','병력청취','O 현재 임신 주수',R(/주수|몇주|임신.{0,4}(몇|주|개월)|주차|몇개월|예정일/,/첫째|이전임신/),'26주 4일이에요.','현재 임신 주수가 어떻게 되나요?'),
+ Q('when','병력청취','O 검사 시기',R(/(처음|높다는).{0,12}(들으신|들으셨)|들으신게?언제|언제.{0,8}(검사|재|측정|들으|나왔)|검사.{0,6}(언제|며칠)|재검|다시검사/,/이후|뒤로|그뒤/),'10일 전에 처음 검사했고, 어제 재검했는데 또 높았어요.','검사는 언제 했나요?'),
+ Q('result','병력청취','O 타병원 검사 결과지 요청',/어떤검사|결과지|기록지|소견서|의뢰서|결과.{0,6}(가지|있|보여|가져|챙겨|서류|종이)|검사지|검사.{0,4}(종이|서류)/,'네, 여기 가져왔어요.','검사 결과지가 있나요?',
+  {card:{where:'타병원 검사 결과지',text:'혈당검사 결과 (공복·1시간·2시간 혈당): 기준치보다 높음. 10일 전 검사와 어제 재검 모두 높게 나옴. 그 밖의 산전 검사: 특이 소견 없음.'}}),
+ Q('since','병력청취','D 재검 이후 혈당 측정',/이후.{0,8}(혈당|측정|재)|그뒤로.{0,6}(혈당|재)|혈당.{0,6}(재보|재셨|측정|체크|확인).{0,6}(해보|하셨|보셨|하시|했)|집에서.{0,6}혈당/,'아니요, 그 뒤로는 재 보지 않았어요.','재검 이후에도 혈당 측정해보셨나요?'),
+ Object.assign(STD.exp('아니요, 처음 들어봐요. 첫째 때는 그런 말 없었어요.',null,1),{m:R(ANY(K.exp,/임신전(에|이나).{0,10}(당뇨|혈당)|첫째때.{0,8}(당뇨|혈당)|당뇨.{0,12}(들으신|들은)적/),/수술|사고|다치|입원|검진/,/가족/)}),
+ Q('fm','병력청취','C 태동',/태동|아기.{0,6}(움직|놀|차)|발로차|꿈틀/,'네, 잘 느껴져요.','태동은 잘 느껴지시나요?'),
+ Q('anthro','병력청취','C 산모·남편 키·몸무게·혈액형, 임신 전 체중',/키(가|는|랑|와|도|몇)|몸무게|체중|혈액형/,'저는 160에 지금 68킬로고, 임신 전엔 58킬로였어요. 남편은 178에 75킬로쯤이고요. 혈액형은 둘 다 A형이에요.','산모분이랑 남편분 키, 몸무게, 혈액형이 어떻게 되나요? 임신 전 몸무게는요?'),
+ Q('obhx','병력청취','C 산과력: 이전 임신·첫째 분만',R(/그때문제|몇번째|이전.{0,4}임신|첫째|첫아이|큰아이|출산|분만|낳(을|으|았)|산과력|유산|조산/,/당뇨|혈당|예정일/),'첫째는 40주에 3.9킬로로 좀 크게 낳았어요. 자연분만했는데 진통을 오래 해서 많이 힘들었어요. 유산이나 조산은 없었어요.','이전에 임신하신 적 있으신가요? 첫째 낳을 때 다른 특이사항은 없었나요?'),
+ Q('mens','병력청취','C 월경력',R(/월경|생리/,/마지막|최종/),'임신 전에는 28일마다 규칙적이었고, 양이랑 생리통은 보통이었어요.','임신 전에 월경은 규칙적이었나요? 양이랑 월경통은 어땠나요?'),
+ Q('vacc','병력청취','C 예방접종',/예방접종|백신|접종/,'필요한 건 다 맞은 것 같아요.','예방접종은 다 챙기셨나요?'),
+ Q('a_sys','동반 증상','전신: 발열·오한·피로',ANY(K.fever,K.sweat,K.fatigue),NO,'열이 나거나 오한이 들진 않으세요?',{neg:1}),
+ Q('a_dc','동반 증상','질 분비물(양·색·냄새·가려움)·출혈',R(/분비물|냉이|냉은|출혈|(?<!커)피(가|가나|비치)|하혈|가렵|가려|따갑|외음부|냄새|색(은|이|깔)|양은|양이/,/월경|생리|소변/),'2~3주 전부터 하얀 분비물이 속옷에 묻어날 정도로 나와요. 약간 시큼한 냄새가 나는데 심하진 않고, 외음부가 조금 가려워요. 피는 안 비쳐요.','질 분비물이나 출혈은 없나요? 양, 색, 냄새는 어떤가요? 가렵거나 따갑진 않으세요?'),
+ Q('a_lap','동반 증상','아랫배 통증·배 뭉침',/아랫배|하복부|배(가|는|가요)?.{0,2}(아프|아파|당기|뭉치|뭉쳐)|배뭉침|자궁수축/,'아니요, 배는 안 아파요.','아랫배가 아프거나 뭉치진 않으세요?',{neg:1}),
+ Q('a_nv','동반 증상','입덧',ANY(K.nausea,/입덧|속쓰림/),'초기에는 입덧이 있었는데 지금은 없어요.','입덧은 심하신가요?'),
+ Q('a_bp','동반 증상','전자간증: 임신 전 혈압',/(임신전|원래|평소).{0,6}혈압|혈압이?.{0,4}(높았|높으셨|어땠|높다는)/,'임신 전에는 혈압이 높다는 말 들은 적 없어요.','임신 전에 혈압이 높진 않으셨나요?'),
+ Q('a_ha','동반 증상','전자간증: 두통',K.headache,'아니요, 두통은 없어요.','두통은 없으신가요?',{neg:1}),
+ Q('a_vis','동반 증상','전자간증: 시야 변화',K.vision,'아니요, 눈은 괜찮아요.','눈이 침침하거나 잘 안 보이진 않으세요?',{neg:1}),
+ Q('a_dizzy','동반 증상','전자간증: 어지러움',K.dizzy,'어지럽진 않아요.','어지러움은 없으신가요?',{neg:1}),
+ Q('a_foam','동반 증상','전자간증: 거품뇨',/거품/,'아니요, 거품은 없어요.','소변에 거품이 나진 않나요?',{neg:1}),
+ Q('a_thy','동반 증상','갑상샘: 더위·두근거림',ANY(K.heat,K.palp),NO,'이전보다 더위를 많이 타진 않으세요?',{neg:1}),
+ Q('a_dm','동반 증상','당뇨: 다음·다뇨·부종',ANY(K.thirst,/(소변|오줌).{0,4}(늘|많|자주|양)|화장실.{0,4}자주|부종|붓|부었|부어|다리.{0,4}부/),t=>{const sw=/부종|붓|부었|부어|부으|부은/.test(t),o=/마르|갈증|물을|소변|오줌|화장실/.test(t);return ((o?'목이 마르거나 소변이 늘진 않았어요. ':'')+(sw?'저녁이 되면 발이 좀 부어요.':''))||'목이 마르거나 소변이 늘진 않았는데, 저녁이 되면 발이 좀 부어요.';},'목이 자주 마르거나 소변량이 늘진 않았나요? 붓진 않나요?'),
+ STD.event('작년에 건강검진 받았고, 자궁경부검사도 이상 없었어요.',/자궁경부|산부인과.{0,4}(진찰|검사)/),
+ Q('anc','과거력·사회력','E 이전 산전진찰',/임신초기.{0,10}(검사|매독|풍진)|항체|산전진찰|산전검사|정기검진|산부인과.{0,4}(다니|진료)|이전.{0,6}진찰/,'네, 꾸준히 받았는데 혈당 말고는 문제없었어요.','이전 산전진찰 받으셨나요? 다른 문제는 없었나요?'),
+ Q('gyn','과거력·사회력','외: 부인과 시술·수술',ANY(K.surg,/시술|소파|(?<!산)부인과/),'아니요, 받은 적 없어요.','부인과 시술 받으신 적 있나요?',{neg:1}),
+ STD.pmh('진단받은 병은 없어요.',/알레르기|성병|고혈압|갑상/),
+ STD.meds('임신 초기에는 엽산을 먹었고, 지금은 철분제를 먹어요.',/엽산|철분|영양제/),
+ STD.job('회사에 다니다가 지금은 휴직 중이에요.'),STD.stress('그냥 보통이에요.'),
+ STD.sub('임신 전에는 가끔 맥주 한두 캔 마셨는데 지금은 안 마셔요.','담배는 안 피워요.','커피는 하루 한 잔 정도 마셔요.'),
+ STD.diet('입덧이 끝나고 나서는 뭐든 잘 먹어요. 세 끼 건강하게 챙겨 먹으려고 하는데, 밥이나 빵 같은 탄수화물을 좋아해요.',/탄수화물|단거|간식|음식/),
+ STD.exer('운동은 따로 안 해요.'),
+ STD.fam('아버지가 당뇨가 있으시고 어머니는 고지혈증이 있으세요. 선천성 기형이나 유전 질환 있는 사람은 없어요.','가족 중 당뇨나 다른 기저질환, 선천성 기형이나 유전 질환 있는 분 계신가요?'),
+ STD.age('스물여섯이에요.'),
+ Q('lmp','병력청취','O 마지막 월경일 (LMP)',/마지막.{0,4}(월경|생리)|lmp|최종월경/,'6월 4일이에요.','마지막 월경 첫날이 언제였나요?'),
+ Q('plan','병력청취','C 원했던(계획한) 임신인지',/계획(하신|된|한)|원하(신|셨|던|는)임신|원했던|원한임신|원해서/,'네, 원해서 가진 아이예요.','이번 임신은 계획하신 임신이셨나요?'),
+ STD.msum(),
+ STD.hh1(),STD.consent(),STD.vs('네.','오늘 측정한 활력징후는 혈압이 130/80으로 수축기 혈압이 조금 높아요.'),
+ STD.e_emp('협조해주셔서 감사합니다. 혈당이 높게 나와서 걱정 많으셨겠어요.'),
+ STD.e_sum('정리해보면, 10일 전 혈당검사와 어제 재검에서 모두 높게 나왔고, 2~3주 전부터 하얀 분비물이 있으시네요. 맞으신가요?'),
+ E('e_dx','추정 진단: 임신성 당뇨 (선별검사, 아직 확진 아님)',t=>/임신성.{0,2}당뇨|임신당뇨/.test(t)&&(SUS.test(t)||/선별|확진|진단|맞습니다|입니다/.test(t))&&!/칸디다|질염|분비물/.test(t),'당뇨 때문에 아이한테 문제가 생길까 봐 걱정돼요.','임신성 당뇨가 의심되지만, 지금까지는 선별검사라 아직 확진은 아닙니다.',{ans2:'네.'}),
+ E('e_reassure','안심: 산모 탓이 아니며 태반 호르몬 때문, 임신 중반 당뇨는 기형을 일으키지 않음',/태반|호르몬|기형.{0,8}(없|않|아니|안)|잘못(하신|한|하셔서).{0,6}(아니|없)|자책|탓이?아니/,'그렇군요, 다행이에요.','산모분이 잘못하신 게 아니라 태반 호르몬 때문에 생기는 변화이고, 임신 중반의 임신성 당뇨는 기형을 일으키지 않습니다.'),
+ E('e_ogtt','검사: 경구당부하검사',/당부하|ogtt|포도당.{0,6}(검사|부하|마시)|확진.{0,6}검사/,'네, 받을게요.','확진을 위해 경구당부하검사를 하겠습니다.'),
+ E('e_culture','검사: 질 분비물 배양',R(/배양|분비물.{0,8}(배양|현미경|확인하)|분비물.{0,2}검사/,/결과/),'네.','질 분비물 배양검사를 하겠습니다.'),
+ E('e_blood','검사: 혈액검사',/혈액검사|피검사|채혈|피를?뽑|당화혈색소/,'네.','혈액검사도 진행하겠습니다.'),
+ E('e_candida','분비물: 칸디다 질염 가능성',/칸디다|곰팡이.{0,4}(염|질염|감염)|질염/,null,'분비물은 임신성 당뇨 산모에게 흔한 칸디다 질염일 가능성이 높습니다.'),
+ E('e_diet','교육: 식이 (탄수화물 줄이고 채소·단백질 위주)',/탄수화물|채소|야채|단백질|식이|식단|식사.{0,6}(조절|관리)|단거|당분|(밥|빵|면|떡).{0,8}(줄|덜)/,'네, 빵이랑 밥을 좀 줄여 볼게요.','탄수화물보다는 채소, 단백질 위주로 드세요.'),
+ E('e_ex','교육: 운동',K.exer,null,'운동도 챙겨주셔야 합니다.'),
+ E('e_smbg','교육: 혈당 측정',/혈당.{0,6}(측정|재|체크|확인|기록)|자가혈당|공복\d|식후1시간/,'네.','집에서 혈당을 재 보시고 기록해주세요.'),
+ E('e_insulin','치료: 조절 안 되면 인슐린',/인슐린/,'주사요...? 네, 필요하면 할게요.','조절이 안 되면 인슐린 치료를 해볼 수 있습니다.'),
+ E('e_antifungal','치료: 결과 후 항진균제',/항진균|질정|곰팡이.{0,4}(약|치료)/,null,'분비물은 검사 결과가 나오면 항진균제 치료를 시작하겠습니다.'),
+ E('e_macro','설명: 아기가 커져 분만이 어려워질 위험',R(/아기가?.{0,6}(커|크)|거대아|분만.{0,6}(어려|힘들)|난산|위험할/,/진통을|낳으실때|자연분만|초음파|주수에맞게|잘자라/),'첫째 때처럼 될까 봐 걱정되네요.','혈당이 조절되지 않으면 첫째 때처럼 아기가 커져서 분만이 어려워질 수 있습니다.'),
+ E('e_next','다음 진료: 한 달 뒤',/(2|4)주마다|다시오시|(한|1|일)(달|개월)(뒤|후|있다)|다음.{0,4}(진료|진찰|방문|외래)/,'네.','다음 진료는 한 달 뒤입니다.'),
+ E('e_pp','출산 후 6~12주 추적 당부하검사',/출산이후에도|나중에당뇨|(출산|분만|낳)(고|은)?.{0,8}(후|뒤|하고|나서).{0,14}(검사|확인|추적)|6-12주|612주|(?<![0-9])6주|12주|산후.{0,6}검사/,'네.','출산 후 6~12주에 추적 검사를 꼭 받으셔야 합니다.'),
+ E('e_us','검사: 초음파 (아기 크기·양수)',/초음파/,'네.','초음파로 아기 크기와 양수를 확인하겠습니다.'),
+ E('e_baby','설명: 아기 상태 (레오폴드·심음 정상, 주수에 맞게 자람)',/대부분건강하게|아기위치|아기는?.{0,12}(잘|정상|자리)|주수에맞게|심장소리.{0,6}정상|머리가아래/,'아, 다행이에요. 아이가 괜찮다니 마음이 놓여요.','오늘 진찰에서 아기는 머리가 아래로 잘 자리 잡고 있고, 주수에 맞게 잘 자라고 있습니다.'),
+ E('e_warn','교육: 위험 신호 (질출혈·양수·심한 두통·태동 감소) 시 바로 내원',/질출혈|양수가?.{0,4}(흐르|새)|태동.{0,4}(감소|줄)|바로.{0,8}(오세요|병원|내원)|응급/,'네, 알겠어요.','질출혈, 양수가 흐르는 느낌, 심한 두통이나 시야 이상, 태동 감소가 있으면 바로 오세요.'),
+ STD.e_q(),STD.hh2(),
+  ],
+  required:['t_eye','t_mouth','t_lymph','t_thy','t_turgor','t_edema','supine','t_leo','t_fhr','t_pv'],
+  findings:{
+   t_leo:{find:'자궁저부 높이와 태아 위치가 임신 주수에 맞습니다.'},
+   t_fhr:{find:'태아 심음이 규칙적으로 잘 들립니다.',snd:'fetal'},
+   t_pv:{find:'흰색 찌꺼기 같은 분비물이 보입니다. 자궁경부와 질벽에 구조적 이상이나 압통은 없습니다.',flag:1,card:true}},
+  examExtra:{supine:{label:'산과 진찰 전 눕히기',tip:'침대에 편하게 누워 무릎을 살짝 세워주시겠어요?'}},
+ },
+};
+/* 모든 증례에 붙는 맞장구. 채점 항목이 하나도 맞지 않을 때만 쓰이고 채점되지 않습니다.
+   열린 질문에는 증례의 meta.story(주호소 이야기)나 meta.nothing(더 없음)으로 답합니다. */
+/* 체크리스트에는 없지만 자주 나오는 질문. 증례의 meta.extra[키]가 있으면 그 대답, 없으면 기본 대답을 씁니다 (채점하지 않음) */
+const EXTRA_Q={
+ records:/기록지|결과지|소견서|의뢰서|검사지|진료의뢰|진단서|결과.{0,6}(가져|가지고|챙겨|있으)|기록.{0,6}(가져|가지고|챙겨|있으)|서류|자료.{0,4}(가져|있)/,
+ home:/집에서.{0,8}(재|측정|체크|확인|해보)|가정.{0,4}(혈압|혈당)|혈압계|혈당계|체온.{0,4}(재|측정)|열.{0,2}재보/,
+ companion:/누구(랑|와|하고).{0,6}(오셨|왔|같이)|혼자.{0,4}오셨|같이.{0,2}오신|보호자|동행/,
+ transport:/(뭐|무엇)(을|를)?.{0,2}타고|(버스|지하철|택시|자가용|차|구급차).{0,4}(타고|로)?.{0,2}(오셨|왔)|걸어서.{0,2}오셨|운전해서/,
+ ate:/(식사|밥|아침|점심|저녁|끼니).{0,6}(드셨|드시고|먹었|먹고|하셨|하고오)|드시고오셨|공복이세요|빈속/,
+ slept:/(어젯밤|어제|간밤|지난밤).{0,8}(주무|잠|잤|자셨)|(잠|밤).{0,4}(푹|잘).{0,4}(주무셨|잤|자셨)/,
+ elsewhere:/다른.{0,4}(병원|의원|데서|곳에서|과)|병원.{0,6}(가보|가셨|다녀|들르|다니세요|다니시)|약국|(사|사서)드신.{0,4}약|이걸로.{0,6}(치료|약)|자가.{0,2}치료|해보신.{0,4}(것|거)/,
+ worry:/걱정되세요|걱정되시나요|(어떤|무슨|뭐|뭐가|어느).{0,6}걱정|걱정되시는|걱정되는(게|거|것|부분)|뭐가.{0,6}걱정|걱정.{0,4}(있으세요|있나요|있으신)|(어떤|무슨)병.{0,6}(같|생각)|(뭐|무엇)때문인.{0,6}(것|거)?같|원인이?.{0,6}(뭐|생각)|짚이는/,
+ allergy:/알레르기|알러지|약.{0,6}(부작용|안맞|두드러기)|음식.{0,4}(알레르기|부작용)/,
+ address:/어디.{0,2}(사세|사시)|사시는(곳|데)|집이?.{0,4}어디|주소|거주/,
+};
+const EXTRA_DEF={records:'아니요, 따로 가져온 건 없어요.',home:'집에서는 따로 재 보지 않았어요.',companion:'혼자 왔어요.',transport:'버스 타고 왔어요.',
+ ate:'아침은 간단히 먹고 왔어요.',slept:'네, 그럭저럭 잤어요.',elsewhere:'아니요, 이걸로 다른 데 간 건 처음이에요.',worry:'혹시 큰 병은 아닌지 걱정돼요.',
+ allergy:'약이나 음식 알레르기는 없어요.',address:'이 근처에 살아요.'};
+function smalltalk(c){
+  const ex=c.meta.extra||{};
+  return [
+   ...Object.keys(EXTRA_Q).map(k=>({id:'fb_x_'+k,fb:1,m:R(EXTRA_Q[k]),ans:ex[k]||EXTRA_DEF[k]})),
+   {id:'fb_more',fb:1,m:R(/다른.{0,6}(불편|증상|아픈|문제)|그밖에|더.{0,4}(불편|아프|있으|없으)|또.{0,4}(있|없|불편)|이외에|그외에|그(것|거)말고/),ans:c.meta.nothing||'아니요, 그것 말고는 없어요.'},
+   {id:'fb_story',fb:1,m:R(/자세히|설명해|말씀해(주|보)|이야기해|얘기해|어떻게.{0,4}(불편|아프)신지|무슨뜻|무슨말|무슨의미|그게뭐|어떤(상태|상황)이?(신지|세요)/),ans:c.meta.story||'네.'},
+   {id:'fb_ok',fb:1,m:R(/괜찮(으실까|을까|으신가|으세요|으시죠|으시겠|으시면|으실지)/),ans:'네, 괜찮아요.'},
+   {id:'fb_cold',fb:1,m:R(/춥죠|추우시|날씨|추운데/),ans:'네, 좀 춥네요.'},
+  ];
+}
+for(const c of Object.values(CASES))c.items=c.items.concat(smalltalk(c));
+
+/* ===== 매칭과 채점 (화면과 무관한 순수 함수) ===== */
+const norm=s=>s.toLowerCase().replace(/[\s.,!?~…'"“”/()]/g,'');
+const isQuestion=s=>/\?|(나요|가요|까요|죠|니까|을까|세요|셨어요|셨나요|어요|있어요|없어요|인가요|습니까|어떠세요|어때요|되세요|래요|을지|ㄴ지)\s*$/.test(s.trim());
+/* 신체진찰 단계에서 '…하겠습니다/…해주세요' 같은 진찰 안내 말은 병력 항목으로 치지 않습니다 */
+const EXAMTALK=/(겠습니다|볼게요|볼께요|할게요|할께요|하겠|주세요|주시겠어요|주실래요|보세요)$/;
+/* 단계는 안내일 뿐: 병력 문항은 어느 단계에서나, 교육 문항은 환자교육 단계에서 먼저, 그 밖의 단계에서는 병력 문항이 하나도 안 맞을 때 인정합니다.
+   only2(감사·요약·질문 확인)는 환자교육 단계에서만 셉니다. */
+/* 한 번에 여러 질문을 하면 문장 단위(물음표·마침표·'그리고' 등)로 나눠 각각 맞춘 뒤 합칩니다 */
+const SPLIT=/[?.!\n]|그리고요?|그런데|근데|또한/;
+function matchItems(c,phase,text){
+  const segs=text.split(SPLIT).map(norm).filter(Boolean),t=norm(text);
+  let hit=c.items.filter(i=>i.m&&segs.some(s=>i.m(s,t)));
+  /* 중간 정리는 신체진찰 전(0·1단계)에만. 정리하는 말 속의 증상 단어는 질문이 아니므로 정리 하나만 */
+  if(phase===2)hit=hit.filter(i=>i.id!=='msum');else{const ms=hit.find(i=>i.id==='msum');if(ms)return [ms];}
+  if(phase===1&&EXAMTALK.test(t)&&!/\?/.test(text))hit=hit.filter(i=>i.fb||i.sec==='신체진찰');
+  const edu=hit.filter(i=>i.ph===2&&(phase===2||!i.only2)),hist=hit.filter(i=>i.ph!==2&&!i.fb),fb=hit.filter(i=>i.fb);
+  const main=phase===2?(edu.length?edu:hist):(hist.length?hist:edu);
+  return main.length?main:fb;
+}
+function buildReply(hits,text,done){
+  const t=norm(text);
+  let use=hits.filter(i=>!i.fb);if(!use.length)use=hits;
+  if(!use.length)return isQuestion(text)?'죄송한데 잘 못 들었어요. 다시 말씀해 주시겠어요?':'네.';
+  done=done||new Set();
+  const val=i=>{const a=done.has(i.id)&&i.ans2?i.ans2:i.ans;return typeof a==='function'?a(t,done):a;};
+  const pos=[...new Set(use.filter(i=>!i.neg&&i.ans).map(val).filter(Boolean))].slice(0,3);
+  const neg=use.filter(i=>i.neg);
+  /* '잘 모르겠다'는 대답(vague)과 노출·계기 질문의 '아니요'가 함께면 한 문장으로 */
+  if(neg.length&&use.some(i=>i.vague)&&!use.some(i=>!i.neg&&!i.vague&&i.ans))return '글쎄요, 특별히 그런 건 없었던 것 같아요. 잘 모르겠어요.';
+  /* 여러 음성 답을 묶을 때: 모두 증상이면 '그런 증상은', 계기·노출·생활 질문이 섞이면 '그런 건' */
+  const isSym=i=>/증상/.test(i.sec||'')||/^(a_|c_|other)/.test(i.id);
+  if(neg.length===1)pos.push(neg[0].ans);else if(neg.length>1)pos.push(neg.every(isSym)?'아니요, 그런 증상은 전혀 없어요.':'아니요, 그런 건 없었어요.');
+  return pos.join(' ')||'네.';
+}
+/* 채점표: 말 항목(신체진찰 구역까지) → 신체진찰 required → 환자교육 */
+function checklist(c){
+  if(c._list)return c._list;
+  const speech=c.items.filter(i=>i.label);
+  const exam=c.required.map(id=>{
+    const x=c.examExtra[id];
+    if(x)return {id,sec:'신체진찰',label:x.label,tip:x.tip,rule:x.first?x:null,bad:x.bad};
+    const m=MAN[id],row={id,sec:'신체진찰',label:m.region+': '+m.label,tip:m.tip};
+    return m.consent?[{id:id+'_c',sec:'신체진찰',label:m.region+': '+(m.consentLabel||m.label+' 전 동의와 자세 설명'),tip:m.consent},row]:row;
+  }).flat();
+  const k=speech.findIndex(i=>i.ph===2);
+  return c._list=[...speech.slice(0,k),...exam,...speech.slice(k)];
+}
+const findingOf=(c,id)=>Object.assign({},MAN[id],c.findings[id]||{});
+/* 시간 누적기: running()이 참인 동안만 시간이 쌓입니다. 조건이 바뀌기 직전과 주기적으로 tick(now)을 부르세요 */
+function makeClock(running){
+  let acc=0,last=null;
+  return {tick(now){if(last!==null&&running())acc+=now-last;last=now;return acc;},reset(){acc=0;last=null;},get ms(){return acc;}};
+}
+/* ===== 상태 ===== */
+const $=s=>document.querySelector(s);
+let CASE=CASES.htn;
+const S={phase:0,done:new Set(),pos:'sit',orderBad:new Set(),muted:false,region:null,paused:false,typing:false,cardOpen:false,jsite:null,jside:{},cardSeen:new Set()};
+const LIMIT=()=>CASE.meta.limit||12*60;
+
+/* ===== 말하기 (기기 한국어 음성 기본 → Claude 음성 → 글자만) ===== */
+let tts=null,dict=null,sample=null,talkTimer=null,koVoices=[],voicePref=null,claudeOn=false;
+let speakSeq=0,warned=false;
+try{voicePref=localStorage.getItem('cpx-voice');}catch(e){}
+const voiceSel=$('#voiceSel');
+const hasSS=()=>'speechSynthesis' in window;
+const setTalk=on=>{beat();$('#patient').classList.toggle('talking',on);};
+const talking=()=>$('#patient').classList.contains('talking');
+function loadVoices(){
+  const good=/Google|Natural|Online|Yuna|Sora|Premium|Enhanced/i;
+  try{koVoices=hasSS()?speechSynthesis.getVoices().filter(v=>/^ko/i.test(v.lang)):[];}catch(e){koVoices=[];}
+  koVoices.sort((a,b)=>good.test(b.name)-good.test(a.name));
+  fillVoices();
+}
+function fillVoices(){
+  voiceSel.textContent='';
+  const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;voiceSel.appendChild(o);};
+  koVoices.forEach(v=>add(v.name,v.name));
+  if(tts)add('claude','Claude 음성');
+  voiceSel.hidden=!voiceSel.options.length;
+  voiceSel.value=engine();
+}
+/* 'claude', 기기 음성 이름, 또는 ''(글자만) */
+function engine(){
+  if(voicePref==='claude'&&tts)return 'claude';
+  if(voicePref&&koVoices.some(v=>v.name===voicePref))return voicePref;
+  if(koVoices.length)return koVoices[0].name;
+  return tts?'claude':'';
+}
+const deviceVoice=()=>{const e=engine();return e&&e!=='claude'?e:(koVoices[0]&&koVoices[0].name);};
+function stopClaude(){if(!claudeOn)return;claudeOn=false;try{Promise.resolve(tts&&tts.stop()).catch(()=>{});}catch(e){}}
+function sayDevice(text,name,seq,timed){
+  try{
+    stopClaude();speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(spoken(text));u.lang='ko-KR';u.rate=speechRate();u.pitch=CASE.meta.pitch||1;
+    const v=koVoices.find(x=>x.name===name);if(v)u.voice=v;
+    u.onstart=()=>{if(seq===speakSeq)setTalk(true);};
+    u.onend=()=>{if(seq===speakSeq)setTalk(false);};
+    u.onerror=e=>{if(seq!==speakSeq||(e&&/interrupted|canceled/.test(e.error)))return;setTalk(false);warn('기기 음성도 재생되지 않아 글자로만 표시합니다.');};
+    setTalk(true);speechSynthesis.speak(u);talkTimer=setTimeout(()=>setTalk(false),12000);return;
+  }catch(e){}
+  timed();
+}
+async function sayClaude(text,seq,timed){
+  try{hasSS()&&speechSynthesis.cancel();}catch(e){}
+  setTalk(true);
+  if(dict&&$('#btnMic').classList.contains('on')){try{await dict.stop();}catch(e){}}
+  for(let i=0;;i++){
+    if(seq!==speakSeq||!tts)break;
+    try{
+      claudeOn=true;
+      await tts.speak(spoken(text),{voice:CASE.meta.ttsVoice||'airy',language:'ko',rate:Math.max(.7,Math.min(1.5,speechRate()))});
+      if(seq===speakSeq){claudeOn=false;setTalk(false);}
+      return;
+    }catch(e){
+      if(seq!==speakSeq)return;
+      claudeOn=false;
+      const code=e&&e.code;
+      if(code==='busy'&&i<3){await new Promise(r=>setTimeout(r,400));continue;}
+      if(code==='viewer_stopped')return setTalk(false);
+      if(code==='not_granted'){tts=null;fillVoices();}
+      const dv=deviceVoice();
+      warn('Claude 음성을 쓸 수 없어 '+(dv?'기기 음성으로 읽습니다.':'글자로만 표시합니다.')+' (사유: '+(code||'알 수 없음')+')');
+      return dv?sayDevice(text,dv,seq,timed):timed();
+    }
+  }
+  if(seq!==speakSeq)return;
+  const dv=deviceVoice();dv?sayDevice(text,dv,seq,timed):timed();
+}
+/* 등록번호처럼 긴 숫자는 한 자리씩 읽습니다 (화면 글자는 그대로) */
+function speechRate(){const v=+$('#rateSel').value||1.15;return v*(CASE.meta.rate||1);}
+(function(){const el=$('#rateSel');try{const v=localStorage.getItem('cpx-rate2');if(v&&[...el.options].some(o=>o.value===v))el.value=v;}catch(e){}
+  el.addEventListener('change',()=>{try{localStorage.setItem('cpx-rate2',el.value);}catch(e){}});})();
+function spoken(t){return String(t).replace(/\d{5,}/g,n=>' '+[...n].map(d=>'공일이삼사오육칠팔구'[d]).join(' ')+' ');}
+function speak(text){
+  $('#bubbleText').textContent=text;
+  clearTimeout(talkTimer);
+  const seq=++speakSeq;
+  if(S.paused)return;
+  const timed=()=>{setTalk(true);talkTimer=setTimeout(()=>setTalk(false),Math.min(9000,600+text.length*110));};
+  if(S.muted)return timed();
+  const eng=engine();
+  if(eng==='claude')return void sayClaude(text,seq,timed);
+  if(eng)return sayDevice(text,eng,seq,timed);
+  timed();
+}
+function warn(msg){if(warned)return;warned=true;addLog('sys',msg);}
+function hush(){speakSeq++;claudeOn=false;try{tts&&Promise.resolve(tts.stop()).catch(()=>{});}catch(e){}try{hasSS()&&speechSynthesis.cancel();}catch(e){}clearTimeout(talkTimer);setTalk(false);}
+voiceSel.addEventListener('change',()=>{voicePref=voiceSel.value;try{localStorage.setItem('cpx-voice',voicePref);}catch(e){}});
+if(hasSS()){loadVoices();try{speechSynthesis.addEventListener('voiceschanged',loadVoices);}catch(e){}}
+
+/* ===== 대화 ===== */
+function addLog(who,text){const p=document.createElement('p');p.className=who;p.textContent=text;const l=$('#log');l.appendChild(p);l.scrollTop=l.scrollHeight;}
+/* ===== Claude 보조 (claude.ai 안에서만): 사실 목록과 프롬프트 ===== */
+function answerText(i){try{const a=i.ans;return typeof a==='function'?a('술 담배 커피 처음 끝 폐경 유산 심장내과',new Set()):(a||'');}catch(e){return '';}}
+/* 환자가 알고 있는 사실만: 진단, 진찰 소견, 교육 반응, '구체적으로 물어야만 말하는' 항목(hidden)은 뺍니다 */
+function factSheet(c){
+  const m=c.meta,L=['역할: '+(m.label||m.name+' (환자)')];
+  m.note.forEach(([a,b])=>L.push(a+': '+b));
+  if(m.story)L.push('증상 이야기: '+m.story);
+  c.items.filter(i=>i.ans&&!i.fb&&i.ph!==2&&!i.hidden&&i.sec!=='신체진찰').forEach(i=>{const t=answerText(i);if(t)L.push((i.label||'기타')+' → '+t);});
+  for(const k in (m.extra||{}))L.push('기타 → '+m.extra[k]);
+  return L.join('\n');
+}
+function fallbackPrompt(text,left,did){
+  const m=CASE.meta,list=xs=>xs.map(i=>i.id+': '+i.label).join('\n');
+  return ['너는 의대 CPX(진료수행시험) 연습의 표준화 환자 역할이다. 학생의사의 말을 보고 JSON 객체 하나로만 답하라: {"ids":[...],"reply":"..."}',
+   '1) ids: 학생의 말이 아래 체크리스트 항목 중 어느 것을 묻거나 수행한 것인지, 해당하는 항목 id의 배열. 표현이 달라도 뜻이 같으면 고른다. 없으면 [].',
+   '2) reply: ids가 []일 때만 채운다. 환자(또는 보호자)로서 한두 문장의 짧은 구어체 한국어 대답. ids가 있으면 "".',
+   'reply 규칙: 아래 "사실"에 있는 내용만 근거로 말한다. 사실에 없는 것을 물으면 새로운 의학적 사실을 만들지 말고 "아니요, 그런 건 없어요", "글쎄요, 잘 모르겠어요", "아니요, 따로 가져온 건 없어요"처럼 평범하게 답한다. 사실과 어긋나지 않는다. 진단명이나 병명을 말하거나 추측하지 않는다. 묻지 않은 정보를 먼저 꺼내지 않는다. 의학적 조언을 하지 않는다. 되묻지 않는다(못 알아들었으면 "네?"만). 120자 이내, 줄바꿈 없이.'+(m.manner?' 말투: '+m.manner:''),
+   '','아직 안 한 항목:',list(left)].concat(did.length?['','이미 한 항목:',list(did)]:[]).concat(['','사실:',factSheet(CASE),'','학생의 말: '+JSON.stringify(text)]).join('\n');
+}
+/* 생성된 대답은 믿지 않는 글로 다룹니다: 줄바꿈·제어문자·기호 제거, 120자 제한, 화면에는 textContent로만 */
+function cleanReply(s){
+  let t=String(s).replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/[<>{}\[\]`*#|\\]/g,'').replace(/\s+/g,' ').trim();
+  if(t.length>120){const cut=t.slice(0,120),p=Math.max(cut.lastIndexOf('.'),cut.lastIndexOf('?'),cut.lastIndexOf('!'),cut.lastIndexOf('요'));t=p>=40?cut.slice(0,p+1):cut.slice(0,119)+'…';}
+  return t;
+}
+let busy=false;
+/* 순서: 받아쓰기가 켜져 있으면 먼저 끄고(마지막 말이 입력창에 들어올 때까지 기다림) 그다음에 입력창을 읽습니다 */
+async function send(){
+  if(busy||S.paused)return;
+  busy=true;
+  try{
+    if(dict&&$('#btnMic').classList.contains('on')){stopping=true;try{await dict.stop();}catch(e){}stopping=false;}
+    const input=$('#say');const text=input.value.trim();
+    if(!text||S.paused)return;
+    beat();input.value='';dictBuf='';S.typing=false;addLog('me',text);
+    let hits=matchItems(CASE,S.phase,text);
+    /* 채점 항목이 하나도 안 맞으면 (6글자 이상) Claude에게 한 번만 묻습니다: 맞는 항목 id, 없으면 환자로서의 짧은 대답 */
+    let genReply='';
+    if(!hits.some(i=>!i.fb)&&sample&&text.replace(/\s/g,'').length>=6){
+      $('#bubbleText').textContent='…';
+      try{
+        const all=CASE.items.filter(i=>i.m&&i.label),left=all.filter(i=>!S.done.has(i.id)),did=all.filter(i=>S.done.has(i.id));
+        const res=await sample.json(fallbackPrompt(text,left,did),{modelTier:'quick',cache:false});
+        let ids=null,rep='';
+        if(Array.isArray(res))ids=res;
+        else if(res&&typeof res==='object'){if(Array.isArray(res.ids))ids=res.ids;if(typeof res.reply==='string')rep=cleanReply(res.reply);}
+        ids=(ids||[]).filter(x=>typeof x==='string');
+        const got=all.filter(i=>ids.includes(i.id));
+        if(got.length)hits=got;else if(rep&&!hits.length)genReply=rep;
+      }catch(e){if(e&&e.code==='not_granted')sample=null;}
+    }
+    const reply=genReply||buildReply(hits,text,S.done);
+    hits.forEach(i=>{if(i.label)S.done.add(i.id);});
+    addLog('pt',reply);speak(reply);
+    /* 말로 요청해서 받는 소견 카드 (예: 타병원 검사 결과지) */
+    const cardItem=hits.find(i=>i.card&&!S.cardSeen.has(i.id));
+    if(cardItem){S.cardSeen.add(cardItem.id);openCard(cardItem.card.where,cardItem.card.text,cardItem.card.art);}
+    if(!$('#result').hidden)renderResult();
+  }finally{busy=false;}
+}
+$('#say').addEventListener('input',()=>{beat();S.typing=!!$('#say').value.trim();});
+/* Enter: 말하는 중이거나 글자가 있으면 보내고, 비어 있으면 음성 인식을 시작합니다 */
+function enterToggle(){
+  if(S.paused||S.cardOpen||busy)return;
+  const m=$('#btnMic');
+  if(m.classList.contains('on')||$('#say').value.trim())return send();
+  if(dict&&!m.hidden)m.click();
+}
+$('#bar').addEventListener('submit',e=>{e.preventDefault();send();});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.isComposing||e.keyCode===229||e.repeat)return;
+  const t=e.target;
+  if(t&&t.id!=='say'&&t.closest&&t.closest('input,textarea,select,button,a,summary'))return;
+  e.preventDefault();enterToggle();
+});
+
+/* ===== 음성 입력 ===== */
+let dictBuf='',stopping=false,heardWhileTalking=false;
+const mic=$('#btnMic');
+mic.addEventListener('click',async()=>{
+  if(!dict)return;
+  if(S.paused)return;
+  if(mic.classList.contains('on'))return send();
+  hush();dictBuf=$('#say').value?$('#say').value+' ':'';heardWhileTalking=false;
+  micState('prep');
+  dict.start().catch(e=>{const c=e&&e.code;micState(null);
+    if(c==='not_granted'){mic.hidden=true;addLog('sys','마이크 사용이 허용되지 않았습니다. 입력창으로 계속할 수 있습니다.');}
+    else if(c==='no_start')addLog('sys','음성 인식이 시작되지 않았습니다. Google Chrome에서 열었는지, 마이크가 연결되어 있고 권한이 허용되어 있는지 확인하세요.');
+    else if(c!=='dismissed')addLog('sys','음성 입력을 시작하지 못했습니다. (사유: '+(c||'알 수 없음')+')');});
+});
+/* 마이크가 실제로 듣기 시작한 뒤에만 "지금 말해주세요"를 띄웁니다. 타이머도 그때부터 갑니다 */
+function micState(k){const el=$('#micState');el.hidden=!k;el.classList.toggle('go',k==='go');el.textContent=k==='go'?'지금 말해주세요':k==='prep'?'마이크 준비 중… 잠시만요':'';}
+function wireDict(d){
+  dict=d;mic.hidden=false;$('#say').placeholder='Enter로 말하기 시작, 다시 Enter로 보내기';
+  /* 환자가 말하는 동안 들린 것은 환자 목소리이므로 버립니다 */
+  const deaf=()=>{if(talking()){heardWhileTalking=true;return true;}return false;};
+  d.onPartial(({text})=>{if(deaf())return;$('#say').value=dictBuf+text;});
+  d.onFinal(({text})=>{if(deaf())return;dictBuf+=text+' ';$('#say').value=dictBuf;});
+  d.onState(({state,reason})=>{
+    const on=state==='listening';beat();mic.classList.toggle('on',on);mic.setAttribute('aria-pressed',on);micState(on?'go':null);
+    if(on)heardWhileTalking=false;
+    if(state==='idle'&&reason==='lost'&&$('#say').value.trim())addLog('sys','마이크가 꺼졌습니다. Enter로 보내거나 마이크를 다시 누르세요.');
+    if(state==='idle'&&reason!=='hidden'&&reason!=='lost'&&!talking()&&!heardWhileTalking&&!S.paused)
+      setTimeout(()=>{if(!stopping&&!busy&&!talking()&&!S.paused&&$('#say').value.trim())send();},400);
+  });
+}
+/* 파일로 내려받아 Chrome에서 직접 열 때처럼 받아쓰기 기능(dictation)이 없을 때만, 브라우저 음성 인식(SpeechRecognition)을 같은 모양으로 감싸 씁니다 */
+function makeWebDict(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
+  const h={},told={};let rec=null,denied=false,stopDone=null,startCb=null,wantOn=false,began=0,fails=0;
+  const emit=(state,reason)=>{if(h.s)h.s({state,reason});};
+  function make(){
+    const r=new SR();r.lang='ko-KR';r.interimResults=true;r.continuous=true;
+    let heard=false,t0=null;const live=()=>{if(heard)return;heard=true;clearTimeout(t0);emit('listening');};
+    r.onstart=()=>{if(startCb){startCb.ok();startCb=null;}t0=setTimeout(live,600);};
+    r.onaudiostart=live;
+    r.onresult=e=>{let interim='';
+      for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i],tx=(res[0]&&res[0].transcript||'').trim();
+        if(res.isFinal){if(tx&&h.f)h.f({text:tx});}else interim+=tx+' ';}
+      if(interim.trim()&&h.p)h.p({text:interim.trim()});};
+    r.onerror=e=>{const c=e&&e.error,first=!!startCb;
+      if(c==='not-allowed'||c==='service-not-allowed'){denied=true;if(startCb){startCb.bad({code:'not_granted'});startCb=null;}}
+      /* no-speech, aborted는 조용히 넘어가고, 나머지는 이유를 한 번씩 알려줍니다 */
+      const why={'audio-capture':'마이크를 찾지 못했습니다. 마이크 연결과 Chrome의 마이크 설정을 확인하세요.',
+        'network':'음성 인식 서버에 연결하지 못했습니다. 인터넷 연결을 확인하세요. Google Chrome이 아닌 브라우저에서는 지원되지 않을 수 있습니다.',
+        'language-not-supported':'이 브라우저는 한국어 음성 인식을 지원하지 않습니다.',
+        'not-allowed':'마이크 권한이 거부되었습니다. 주소창의 자물쇠(또는 카메라) 아이콘에서 마이크를 허용하세요.',
+        'service-not-allowed':'이 브라우저에서는 음성 인식 서비스를 쓸 수 없습니다.'}[c];
+      if(why&&!told[c]&&!(first&&c==='not-allowed')){told[c]=1;addLog('sys','음성 인식 오류 ('+c+'): '+why);}};
+    r.onend=()=>{clearTimeout(t0);heard=true;if(rec===r)rec=null;if(startCb){startCb.ok();startCb=null;}
+      const done=stopDone;stopDone=null;
+      /* Chrome은 잠깐 조용하면 인식을 스스로 끝냅니다. 사용자가 끄기 전까지는 조용히 다시 켭니다 */
+      if(!done&&wantOn&&!denied){fails=(Date.now()-began<1200)?fails+1:0;
+        if(fails<3){try{began=Date.now();rec=make();rec.start();return;}catch(e){rec=null;}}}
+      wantOn=false;emit('idle',done?'stopped':'lost');if(done)done();};
+    return r;
+  }
+  return {
+    start(){
+      if(denied)return Promise.reject({code:'not_granted'});
+      if(rec)return Promise.resolve();
+      return new Promise((ok,bad)=>{startCb={ok,bad};wantOn=true;began=Date.now();fails=0;
+        try{rec=make();rec.start();}catch(e){rec=null;startCb=null;return bad({code:'start_failed'});}
+        /* 3초 안에 시작 신호가 없으면 브라우저가 음성 인식을 돌리지 못하는 것입니다 */
+        const r=rec;setTimeout(()=>{if(startCb&&rec===r){startCb=null;rec=null;wantOn=false;try{r.abort();}catch(e){}emit('idle','lost');bad({code:'no_start'});}},3000);});
+    },
+    stop(){
+      wantOn=false;
+      if(!rec)return Promise.resolve();
+      const r=rec;
+      return new Promise(res=>{let fin=false;const end=()=>{if(!fin){fin=true;res();}};stopDone=end;
+        try{r.stop();}catch(e){stopDone=null;end();}
+        setTimeout(()=>{if(stopDone===end){stopDone=null;try{r.abort();}catch(e){}end();}},2000);});
+    },
+    onPartial(f){h.p=f;},onFinal(f){h.f=f;},onState(f){h.s=f;},
+  };
+}
+function tryWebDict(){if(dict)return;try{const d=makeWebDict();if(d)wireDict(d);}catch(e){}}
+if(window.claude&&typeof claude.use==='function'){
+  claude.use('tts').then(t=>{if(t){tts=t;fillVoices();}}).catch(()=>{});
+  claude.use('dictation').then(d=>{if(d)wireDict(d);else tryWebDict();}).catch(()=>tryWebDict());
+  claude.use('sample').then(s=>{sample=s;}).catch(()=>{});
+}else tryWebDict();
+
+/* ===== 단계, 손소독, 소리 ===== */
+function setPhase(n){
+  S.phase=n;
+  document.querySelectorAll('#phaseSeg button').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.phase===n));
+  $('#pe').hidden=n!==1;
+}
+document.querySelectorAll('#phaseSeg button').forEach(b=>b.addEventListener('click',()=>{
+  setPhase(+b.dataset.phase);addLog('sys',['병력청취','신체진찰','환자교육'][S.phase]+' 단계');
+}));
+$('#btnHand').addEventListener('click',()=>{S.done.add('hh'+S.phase);addLog('sys','손소독을 했습니다.');if(!$('#result').hidden)renderResult();});
+$('#btnMute').addEventListener('click',e=>{S.muted=!S.muted;e.currentTarget.setAttribute('aria-pressed',S.muted);e.currentTarget.textContent=S.muted?'소리 켜기':'소리 끄기';if(S.muted)hush();});
+
+/* ===== 신체진찰 ===== */
+let ac=null;
+function playSound(kind){
+  if(S.muted)return;
+  try{
+    const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+    ac=ac||new C();ac.resume();
+    const thump=(t,f)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.6,t+.1);
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.8,t+.015);g.gain.exponentialRampToValueAtTime(.001,t+.13);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.15);};
+    const whoosh=(t,d)=>{const n=ac.createBufferSource(),buf=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),ch=buf.getChannelData(0);
+      for(let i=0;i<ch.length;i++)ch[i]=Math.random()*2-1;n.buffer=buf;
+      const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=320;f.Q.value=1.2;const g=ac.createGain();
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.5,t+d*.35);g.gain.linearRampToValueAtTime(0,t+d);n.connect(f).connect(g).connect(ac.destination);n.start(t);};
+    const t0=ac.currentTime+.05;
+    if(kind==='fetal'){for(let b=0;b<9;b++)thump(t0+b*.42,190);return;}
+    for(let b=0;b<4;b++){const t=t0+b*.85;if(kind==='heart'){thump(t,110);thump(t+.3,140);}else whoosh(t+.04,.3);}
+  }catch(e){}
+}
+const PE_HINT='부위를 누르면 할 수 있는 진찰이 나옵니다. 환자에게 하는 말은 아래 입력창으로 하세요.';
+function setPos(p,quiet){
+  if(S.pos!==p&&!quiet)addLog('sys',POS[p].log);
+  S.pos=p;if(p==='supine')S.done.add('supine');
+  document.querySelectorAll('#posSeg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.pos===p));
+}
+document.querySelectorAll('#posSeg button').forEach(b=>b.addEventListener('click',()=>{
+  setPos(b.dataset.pos);if(S.region)showRegion(S.region);if(!$('#result').hidden)renderResult();
+}));
+function askPos(p,key){
+  $('#peHint').textContent=POS[p].hint;
+  const box=$('#mans');box.textContent='';
+  const b=document.createElement('button');b.className='btn primary';b.textContent=POS[p].ask;
+  b.onclick=()=>{setPos(p);showRegion(key);};
+  box.appendChild(b);
+}
+function showRegion(key){
+  S.region=key;const r=EXAM[key],box=$('#mans');box.textContent='';
+  document.querySelectorAll('.spot').forEach(s=>s.setAttribute('aria-pressed',s.dataset.r===key));
+  if(r.pos&&S.pos!==r.pos)return askPos(r.pos,key);
+  if(r.joint)return showJoint(key,r);
+  $('#peHint').textContent=r.name+'에서 할 진찰을 고르세요. (자세: '+POS[S.pos].state+')';
+  r.mans.forEach(m=>{const b=document.createElement('button');b.className='btn';b.textContent=m.label;
+    b.onclick=()=>{const p=MAN[m.id].pos;if(p&&S.pos!==p)return askPos(p,key);
+      if(m.consent&&!S.done.has(m.id+'_c'))return askConsent(key,m);doManeuver(key,m.id);};box.appendChild(b);});
+}
+/* 관절: 관절(손가락·손목·발가락)을 먼저 고르고, 처음에는 어느 쪽부터 볼지 고른 뒤 진찰 종류를 고릅니다 */
+function showJoint(key,r){
+  const box=$('#mans');box.textContent='';
+  const btn=(t,f,primary)=>{const b=document.createElement('button');b.className='btn'+(primary?' primary':'');b.textContent=t;b.onclick=f;box.appendChild(b);};
+  if(!S.jsite){$('#peHint').textContent='진찰할 관절을 고르세요.';r.sites.forEach(s=>btn(s.name,()=>{S.jsite=s.k;showRegion(key);}));return;}
+  const site=r.sites.find(s=>s.k===S.jsite);
+  if(site.prep&&!S.done.has(site.prep.id)){
+    $('#peHint').textContent=site.prep.hint;
+    btn(site.prep.ask,()=>{S.done.add(site.prep.id);addLog('pt',site.prep.say);speak(site.prep.say);showRegion(key);},1);
+    btn('다른 관절 고르기',()=>{S.jsite=null;showRegion(key);});return;
+  }
+  if(!S.jside[site.k]){
+    $('#peHint').textContent=site.name+' 진찰을 어느 쪽부터 할까요?';
+    btn('안 아픈 쪽부터',()=>{S.jside[site.k]='good';S.done.add('goodside');addLog('sys',site.name+': 안 아픈 쪽부터 진찰합니다.');showRegion(key);},1);
+    btn('아픈 쪽부터',()=>{S.jside[site.k]='bad';S.orderBad.add('goodside');addLog('sys',site.name+': 아픈 쪽부터 진찰합니다.');showRegion(key);});
+    return;
+  }
+  $('#peHint').textContent=site.name+'에서 할 진찰을 고르세요.';
+  r.mans.filter(m=>m.site===site.k).forEach(m=>btn(m.label.split(': ')[1],()=>doManeuver(key,m.id)));
+  btn('다른 관절 고르기',()=>{S.jsite=null;showRegion(key);});
+}
+function askConsent(key,m){
+  $('#peHint').textContent=(m.consentLabel?m.consentLabel+'가 먼저 필요합니다. ':'동의를 구하고 자세를 설명하세요. ')+m.consent;
+  const box=$('#mans');box.textContent='';
+  const b=document.createElement('button');b.className='btn primary';b.textContent=m.consentBtn||'동의를 받고 자세를 설명했습니다';
+  b.onclick=()=>{S.done.add(m.id+'_c');addLog('sys',m.label+': '+(m.consentBtn||'동의를 받고 자세를 설명했습니다')+'.');showRegion(key);doManeuver(key,m.id);};
+  box.appendChild(b);
+}
+function doManeuver(key,id){
+  for(const [rid,x] of Object.entries(CASE.examExtra))
+    if(x.first&&x.then.includes(id)&&!x.first.some(f=>S.done.has(f)))S.orderBad.add(rid);
+  S.done.add(id);
+  const f=findingOf(CASE,id),r=EXAM[key];
+  const d=document.createElement('div');d.className='finding'+(f.flag?' flag':'');
+  const s=document.createElement('small');s.textContent=r.name+' · '+f.label+(f.snd?' · 효과음(합성)':'');
+  d.appendChild(s);d.appendChild(document.createTextNode(f.find));
+  $('#findings').prepend(d);
+  if(f.snd)playSound(f.snd);
+  drawMarks();
+  if(f.card)openCard(r.name+' · '+f.label,f.find,f.cardArt);
+  const spot=document.querySelector('.spot[data-r="'+key+'"]');
+  if(r.mans.every(x=>S.done.has(x.id)))spot.classList.add('done');
+  if(!$('#result').hidden)renderResult();
+}
+document.querySelectorAll('.spot').forEach(s=>s.addEventListener('click',()=>showRegion(s.dataset.r)));
+
+/* ===== 소견 카드: 표준화 환자가 건네는 카드처럼 화면에 띄웁니다 (card:true 소견) ===== */
+let cardBack=null;
+const RASH_ART='<svg viewBox="0 0 240 110" role="img" aria-label="발진 그림: 왼팔과 오른쪽 다리에 검붉은 둥근 반이 하나씩. 점선은 500원 동전 크기"><circle cx="62" cy="48" r="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity=".6"/><circle cx="62" cy="48" r="22" fill="#7a2230"/><circle cx="178" cy="48" r="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity=".6"/><circle cx="178" cy="48" r="30" fill="#7a2230" opacity=".95"/><text x="62" y="100" text-anchor="middle" font-size="13" fill="currentColor">왼팔</text><text x="178" y="100" text-anchor="middle" font-size="13" fill="currentColor">오른쪽 다리</text></svg><p class="cardnote">점선 원: 500원 동전 크기</p>';
+function openCard(where,text,art){
+  beat();S.cardOpen=true;cardBack=document.activeElement;
+  $('#cardWhere').textContent=where;$('#cardText').textContent=text;
+  const a=$('#cardArt');a.innerHTML=art==='rash'?RASH_ART:'';a.hidden=!art;
+  $('#cardov').hidden=false;$('#cardOk').focus();
+}
+function closeCard(){
+  if(!S.cardOpen)return;
+  beat();S.cardOpen=false;$('#cardov').hidden=true;
+  if(cardBack&&cardBack.focus)try{cardBack.focus();}catch(e){}
+}
+$('#cardOk').addEventListener('click',closeCard);
+$('#cardov').addEventListener('click',e=>{if(e.target===e.currentTarget)closeCard();});
+document.addEventListener('keydown',e=>{if(!S.cardOpen)return;if(e.key==='Escape'){e.preventDefault();closeCard();}else if(e.key==='Tab'){e.preventDefault();$('#cardOk').focus();}});
+/* 증례가 정한 진찰 뒤에 전신 그림에 병변을 그립니다 (meta.marks) */
+function drawMarks(){
+  const g=$('#marks');if(!g)return;g.textContent='';
+  const mk=CASE.meta.marks;if(!mk||!S.done.has(mk.after))return;
+  mk.spots.forEach(p=>{const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx',p.x);c.setAttribute('cy',p.y);c.setAttribute('r',p.r);c.setAttribute('fill','#7a2230');g.appendChild(c);});
+}
+
+/* ===== 타이머: 학생이 말하거나 입력하는 시간 + 환자가 말하는 시간만 잽니다 ===== */
+const clock=makeClock(()=>!S.paused&&!S.cardOpen&&(S.typing||$('#btnMic').classList.contains('on')||talking()));
+function beat(){clock.tick(Date.now());}
+const fmt=sec=>{const a=Math.abs(sec);return (sec<0?'+':'')+String(Math.floor(a/60)).padStart(2,'0')+':'+String(a%60).padStart(2,'0');};
+function showTime(){const left=LIMIT()-Math.floor(clock.ms/1000),el=$('#timer');el.textContent=fmt(left);el.classList.toggle('over',left<0);}
+setInterval(()=>{beat();showTime();},250);
+
+/* ===== 일시정지 ===== */
+const PAUSE_SEL='#bar input,#bar button,#pe button,#btnHand,#phaseSeg button';
+function setPaused(on){
+  beat();S.paused=on;
+  const b=$('#btnPause');b.textContent=on?'계속':'일시정지';b.setAttribute('aria-pressed',on);
+  document.body.classList.toggle('paused',on);$('#pausedNote').hidden=!on;
+  document.querySelectorAll(PAUSE_SEL).forEach(x=>{x.disabled=on;});
+  if(on){closeCard();hush();if(dict&&$('#btnMic').classList.contains('on')){stopping=true;Promise.resolve().then(()=>dict.stop()).catch(()=>{}).then(()=>{stopping=false;});}}
+}
+$('#btnPause').addEventListener('click',()=>setPaused(!S.paused));
+
+/* ===== 채점 ===== */
+function isDone(i){if(i.rule)return i.rule.first.some(f=>S.done.has(f))&&!S.orderBad.has(i.id);if(i.bad)return S.done.has(i.id)&&!S.orderBad.has(i.id);return S.done.has(i.id);}
+function renderResult(){
+  const body=$('#resultBody');body.textContent='';
+  const list=checklist(CASE);
+  const secs=[...new Set(list.map(i=>i.sec))];let total=0,got=0;
+  const row=(cls,mark,label,tip)=>{const li=document.createElement('li'),p=document.createElement('span'),t=document.createElement('div');
+    p.className='pill '+cls;p.textContent=mark;t.textContent=label;
+    if(tip){const sm=document.createElement('small');sm.textContent='예: '+tip;t.appendChild(sm);}
+    li.append(p,t);return li;};
+  const head=(a,b)=>{const h=document.createElement('h3'),x=document.createElement('span'),y=document.createElement('span');x.textContent=a;y.textContent=b;h.append(x,y);return h;};
+  secs.forEach(sec=>{
+    const items=list.filter(i=>i.sec===sec),n=items.filter(isDone).length;total+=items.length;got+=n;
+    const ul=document.createElement('ul');
+    items.forEach(i=>{const ok=isDone(i);ul.appendChild(row(ok?'ok':'no',ok?'완료':'누락',i.label,ok?'':i.tip));});
+    body.append(head(sec,n+' / '+items.length),ul);
+  });
+  const extra=Object.keys(MAN).filter(id=>S.done.has(id)&&!CASE.required.includes(id));
+  if(extra.length){
+    const ul=document.createElement('ul');
+    extra.forEach(id=>ul.appendChild(row('extra','추가',MAN[id].region+': '+MAN[id].label,'')));
+    body.append(head('추가로 시행 (채점 제외)',String(extra.length)),ul);
+  }
+  $('#scoreNum').textContent=got+' / '+total+' ('+Math.round(got/total*100)+'%)';
+}
+$('#btnScore').addEventListener('click',()=>{$('#result').hidden=false;renderResult();$('#result').scrollIntoView({behavior:'smooth'});});
+
+/* ===== 인물 그림: meta.look 하나로 큰 초상화와 전신 그림을 함께 그립니다 =====
+   look = {sex:'f'|'m', age:숫자, hair:'long'|'pony'|'bob'|'shoulder'|'perm'|'tied'|'crop'|'side'|'recede'|'thin',
+           hairColor, grey:0~1(흰머리 비율), glasses, build:'thin'|'avg'|'heavy', top:'blouse'|'collar'|'polo'|'knit'|'cardigan'|'tee'|'hoodie'|'apron'|'loose',
+           topColor, bottom, mood:'sad', skin}
+   나이는 흰머리, 이마선, 얼굴 살, 주름(눈 밑 → 팔자 → 이마), 눈썹 굵기로 드러납니다. */
+const LOOK_DEF={sex:'f',age:30,hair:'long',hairColor:'#2c2320',grey:0,glasses:false,build:'avg',top:'tee',topColor:'#6f9fb0',bottom:'#51707c'};
+function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const x=p(a),y=p(b);
+  return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('');}
+function lookOf(L){
+  const o=Object.assign({},LOOK_DEF,L||{}),m=o.sex==='m',age=o.age;
+  o.skin=o.skin||(m?'#eec39f':'#f6d3b5');o.skinD=mixHex(o.skin,'#9a6a4a',.18);o.line=mixHex(o.skin,'#8a5a3e',.38);
+  o.hairC=mixHex(o.hairColor,'#c9c4be',o.grey);o.greyC=mixHex(o.hairColor,'#d8d4cf',.85);
+  o.brow=mixHex(o.hairColor,'#c9c4be',o.grey*.6);
+  const full=o.build==='heavy'?1:o.build==='thin'?-1:0;
+  o.fw=(m?48:45)+full*2+(age>=50?1:0);           /* 얼굴 반폭 */
+  o.jaw=(m?.68:.52)+full*.08+(age>=45?.06:0)+(age>=60?.04:0); /* 턱 너비 (나이·살집이 늘수록 넓게) */
+  o.m=m;o.full=full;return o;
+}
+/* 머리카락: 뒤(얼굴 뒤)와 앞(이마) 두 겹. cx=120, cy=110 기준 */
+function hairParts(o){
+  const c=o.hairC,g=o.greyC,f=(d)=>'<path d="'+d+'" fill="'+c+'"/>';let back='',front='';
+  const streak=o.grey>=.2?'<path d="M76 96q2-14 8-22M164 96q-2-14-8-22" stroke="'+g+'" stroke-width="4" fill="none" stroke-linecap="round"/>':'';
+  switch(o.hair){
+   case 'long':back=f('M58 122C50 52 88 22 120 22s70 30 62 100l-4 84H62z');front=f('M72 100c4-38 26-54 49-54s45 16 48 52c-19-4-35-16-43-32-12 18-32 30-54 34z');break;
+   case 'shoulder':back=f('M60 122C52 54 88 26 120 26s68 28 60 96l-2 56c-8 6-20 6-28 0H90c-8 6-20 6-28 0z');front=f('M72 98c4-36 26-52 49-52s45 16 48 52c-26-2-46-12-56-30-8 16-22 26-41 30z');break;
+   case 'bob':back=f('M62 136C52 62 88 32 120 32s68 30 58 104c-2 12-14 16-22 10l2-30H82l2 30c-8 6-20 2-22-10z');front=f('M72 96c2-34 24-50 48-50s46 16 48 50c-14 0-32-6-40-18-10 12-34 18-56 18z');break;
+   case 'pony':back=f('M164 66c30 8 36 52 26 96-6-22-12-50-30-74z');front=f('M70 104c-4-46 22-66 50-66s54 20 50 66c-8-20-24-34-50-34s-42 14-50 34z');break;
+   case 'tied':back='<circle cx="120" cy="40" r="17" fill="'+c+'"/>';front=f('M70 104c-4-44 22-64 50-64s54 20 50 64c-6-18-22-32-50-32s-44 14-50 32z')+(o.grey>=.2?'<path d="M90 60q30-14 60 0" stroke="'+g+'" stroke-width="3" fill="none"/>':'');break;
+   case 'perm':{front=f('M66 112c-6-52 24-74 54-74s60 22 54 74c-6-18-20-30-54-32-34 2-48 14-54 32z');
+     const pts=[[66,108],[68,88],[78,68],[94,52],[114,44],[134,45],[152,53],[166,68],[174,88],[174,108],[86,60],[104,48],[124,44],[144,49],[160,60]];
+     const sh=[c,mixHex(c,'#000000',.18),c];
+     front+=pts.map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="11" fill="'+(o.grey>=.5&&i%2===1?g:o.grey>=.15&&i%3===1?mixHex(c,g,.55):sh[i%3])+'"/>').join('');break;}
+   case 'side':front=f('M70 104c-6-46 20-68 50-68s56 22 52 68c-8-22-22-36-64-34-18 2-32 14-38 34z')+'<path d="M104 40q-6 14-4 30" stroke="'+mixHex(c,'#000000',.25)+'" stroke-width="2" fill="none"/>';break;
+   case 'recede':front=f('M72 100c-2-38 20-60 48-60s50 22 48 60c-4-18-12-30-22-34-14-4-38-4-52 0-10 4-18 16-22 34z');break;
+   case 'thin':front=f('M68 114c-6-22 0-42 12-52l6 6c-10 10-14 26-12 46zM172 114c6-22 0-42-12-52l-6 6c10 10 14 26 12 46z')+
+     '<path d="M98 64q22-8 44 0M102 71q18-6 36 0" stroke="'+c+'" stroke-width="3" fill="none" stroke-linecap="round" opacity=".75"/>';break;
+   case 'fringe':front=f('M68 108c-6-48 22-70 52-70s58 22 52 70c-4-12-8-20-14-24l-4 10-8-12-6 10-8-12-6 10-8-12-6 10-8-10c-12 4-18 14-22 28z');break;
+   default:/* crop */ front=f('M70 102c-4-44 22-64 50-64s54 20 50 64c-4-18-14-30-50-32-36 2-46 14-50 32z');
+  }
+  return {back,front:front+(['crop','side','recede','thin','tied'].includes(o.hair)?streak:'')};
+}
+function faceParts(o,withClass){
+  const cx=120,cy=110,w=o.fw,jw=Math.round(w*o.jaw),ln=o.line,sad=o.mood==='sad',age=o.age;
+  const face='<path d="M'+(cx-w)+' '+(cy-8)+'C'+(cx-w)+' '+(cy-74)+' '+(cx+w)+' '+(cy-74)+' '+(cx+w)+' '+(cy-8)+'L'+(cx+w)+' '+(cy+8)+'C'+(cx+w)+' '+(cy+46)+' '+(cx+jw)+' '+(cy+60)+' '+cx+' '+(cy+60)+'C'+(cx-jw)+' '+(cy+60)+' '+(cx-w)+' '+(cy+46)+' '+(cx-w)+' '+(cy+8)+'Z" fill="'+o.skin+'"/>';
+  const ears='<ellipse cx="'+(cx-w+2)+'" cy="'+(cy+2)+'" rx="7" ry="11" fill="'+o.skinD+'"/><ellipse cx="'+(cx+w-2)+'" cy="'+(cy+2)+'" rx="7" ry="11" fill="'+o.skinD+'"/>';
+  const ey=cy+2+(sad?2:0),ex=20,bw=o.m?3.4:2.4,by=cy-12+(sad?2:0);
+  const eye=(x)=>'<ellipse'+(withClass?' class="eye"':'')+' cx="'+x+'" cy="'+ey+'" rx="'+(o.m?4.2:4.5)+'" ry="'+(sad?3.8:5)+'" fill="#2c2320"/>';
+  const brows=sad?'<path d="M'+(cx-30)+' '+(by+1)+'q10 -1 20 -4M'+(cx+10)+' '+(by-3)+'q10 3 20 4" stroke="'+o.brow+'" stroke-width="'+bw+'" fill="none" stroke-linecap="round"/>'
+    :'<path d="M'+(cx-30)+' '+by+'q10-5 20 0M'+(cx+10)+' '+by+'q10-5 20 0" stroke="'+o.brow+'" stroke-width="'+bw+'" fill="none" stroke-linecap="round"/>';
+  let lines='';
+  if(age>=33)lines+='<path d="M'+(cx-27)+' '+(ey+9)+'q7 3 14 0M'+(cx+13)+' '+(ey+9)+'q7 3 14 0" stroke="'+ln+'" stroke-width="1.2" fill="none" stroke-linecap="round" opacity="'+(age>=50?.9:.6)+'"/>';
+  if(age>=42)lines+='<path d="M'+(cx-19)+' '+(cy+22)+'q-5 10 -1 20M'+(cx+19)+' '+(cy+22)+'q5 10 1 20" stroke="'+ln+'" stroke-width="1.3" fill="none" stroke-linecap="round" opacity="'+(age>=55?.9:.6)+'"/>';
+  if(age>=50)lines+='<path d="M'+(cx-16)+' '+(cy-26)+'q16-4 32 0" stroke="'+ln+'" stroke-width="1.1" fill="none" opacity=".6"/>';
+  if(age>=60)lines+='<path d="M'+(cx-20)+' '+(cy-32)+'q20-5 40 0M'+(cx-30)+' '+(ey-2)+'l-5 -2M'+(cx+30)+' '+(ey-2)+'l5 -2" stroke="'+ln+'" stroke-width="1.1" fill="none" opacity=".6"/>';
+  if(o.full>0)lines+='<path d="M'+(cx-14)+' '+(cy+56)+'q14 7 28 0" stroke="'+ln+'" stroke-width="1.4" fill="none" opacity=".7"/>';
+  const cheeks=!o.m&&age<62&&!sad?'<ellipse cx="'+(cx-30)+'" cy="'+(cy+22)+'" rx="9" ry="5" fill="#f2b8a0" opacity="'+(age<45?.55:.35)+'"/><ellipse cx="'+(cx+30)+'" cy="'+(cy+22)+'" rx="9" ry="5" fill="#f2b8a0" opacity="'+(age<45?.55:.35)+'"/>':'';
+  const nose='<path d="M'+(cx-3)+' '+(cy+14)+'q3 '+(o.m?12:8)+' 6 0" stroke="'+ln+'" stroke-width="1.8" fill="none" stroke-linecap="round"/>';
+  const my=cy+36;
+  const mouth='<ellipse'+(withClass?' class="mouth"':'')+' cx="'+cx+'" cy="'+my+'" rx="'+(o.m?12:10.5)+'" ry="2.4" fill="'+(o.m?'#9a4a3f':'#a8483f')+'"/>'+
+    (sad?'<path d="M'+(cx-14)+' '+(my+3)+'l3 -2M'+(cx+14)+' '+(my+3)+'l-3 -2" stroke="'+ln+'" stroke-width="1.2" stroke-linecap="round"/>':'');
+  const glasses=o.glasses?'<g fill="none" stroke="#3b3634" stroke-width="2.2"><rect x="'+(cx-34)+'" y="'+(ey-9)+'" width="26" height="18" rx="6"/><rect x="'+(cx+8)+'" y="'+(ey-9)+'" width="26" height="18" rx="6"/><path d="M'+(cx-8)+' '+(ey-2)+'h16M'+(cx-34)+' '+(ey-4)+'l-10 -3M'+(cx+34)+' '+(ey-4)+'l10 -3"/></g>':'';
+  return {face,ears,features:brows+eye(cx-ex)+eye(cx+ex)+lines+cheeks+nose+mouth+glasses};
+}
+/* 옷 (초상화의 어깨와 목둘레) */
+function topParts(o){
+  const tc=o.topColor,dk=mixHex(tc,'#000000',.22),lt=mixHex(tc,'#ffffff',.55),sw=o.m?(o.full>0?100:96):(o.full<0?88:92),sk=o.skin,nk=o.skinD;
+  const shoulders='<path d="M'+(120-sw-2)+' 250c4-44 '+(sw*.4)+'-62 '+(sw+2)+'-62s'+(sw*.98)+' 18 '+(sw+2)+' 62z" fill="'+tc+'"/>';
+  const neckW=o.m?20:16;
+  let neck='<rect x="'+(120-neckW)+'" y="146" width="'+neckW*2+'" height="52" rx="12" fill="'+nk+'"/>',over='';
+  switch(o.top){
+   case 'collar':over='<path d="M104 188l16 22 16-22z" fill="'+nk+'"/><path d="M100 186l20 24-12 12-20-30zM140 186l-20 24 12 12 20-30z" fill="'+lt+'"/><path d="M120 216v34" stroke="'+dk+'" stroke-width="2"/>';break;
+   case 'polo':over='<path d="M100 186l20 16-10 12-18-24zM140 186l-20 16 10 12 18-24z" fill="'+lt+'"/><path d="M120 202v22" stroke="'+dk+'" stroke-width="2"/><circle cx="120" cy="210" r="2" fill="'+dk+'"/><circle cx="120" cy="219" r="2" fill="'+dk+'"/>';break;
+   case 'knit':over='<path d="M98 190q22 14 44 0" stroke="'+dk+'" stroke-width="7" fill="none"/>';break;
+   case 'cardigan':over='<path d="M100 189q20 12 40 0v61h-40z" fill="'+lt+'"/><path d="M100 189q20 12 40 0" stroke="'+mixHex(lt,'#000000',.15)+'" stroke-width="5" fill="none"/><path d="M98 190l10 60M142 190l-10 60" stroke="'+dk+'" stroke-width="3"/><circle cx="111" cy="224" r="2.2" fill="'+dk+'"/><circle cx="113" cy="240" r="2.2" fill="'+dk+'"/>';break;
+   case 'hoodie':over='<path d="M84 196q36 -26 72 0q-10 14 -36 14t-36-14z" fill="'+dk+'"/><path d="M110 206v26M130 206v26" stroke="'+lt+'" stroke-width="2.4" stroke-linecap="round"/>';break;
+   case 'apron':over='<path d="M98 190q22 12 44 0" stroke="'+dk+'" stroke-width="5" fill="none"/><path d="M96 210h48v40H96z" fill="'+(o.apron||'#e9e2d3')+'"/><path d="M98 210l-6-22M142 210l6-22" stroke="'+(o.apron||'#e9e2d3')+'" stroke-width="5"/>';break;
+   case 'blouse':case 'loose':over='<path d="M100 190q20 18 40 0l-6 0q-14 12-28 0z" fill="'+nk+'"/><path d="M100 190q20 18 40 0" stroke="'+dk+'" stroke-width="2" fill="none"/>';break;
+   default:/* tee */ over='<path d="M102 190q18 12 36 0" stroke="'+dk+'" stroke-width="4" fill="none"/>';
+  }
+  return shoulders+neck+over;
+}
+function portraitSVG(L){
+  const o=lookOf(L),h=hairParts(o),fp=faceParts(o,true);
+  return '<svg viewBox="0 0 240 250" aria-hidden="true">'+h.back+topParts(o)+fp.ears+fp.face+fp.features+h.front+'</svg>';
+}
+/* 전신 그림 (진찰 지도): 머리는 초상화를 줄여 쓰고, 몸통·팔·다리는 같은 옷 색으로 */
+function bodySVG(L,preg){
+  const o=lookOf(L),h=hairParts(o),fp=faceParts(o,false),tc=o.topColor,sk=o.skin,dk=mixHex(tc,'#000000',.18);
+  const sw=o.m?48:44+(o.full>0?3:0)-(o.full<0?3:0)+(o.m&&o.full>0?4:0);
+  const torso='<path d="M'+(150-sw+2)+' 108q'+(sw-2)+'-12 '+(2*sw-4)+' 0l8 20-6 112H'+(150-sw+4)+'l-6-112z" fill="'+tc+'"/>';
+  const longSleeve=['collar','cardigan','hoodie','knit','polo'].includes(o.top)&&o.top!=='polo';
+  const armL='M'+(150-sw)+' 112l-16 110q-2 14 8 14t10-12l10-92z',armR='M'+(150+sw)+' 112l16 110q2 14-8 14t-10-12l-10-92z';
+  let arms;
+  if(longSleeve)arms='<path d="'+armL+armR+'" fill="'+tc+'"/><circle cx="'+(150-sw-8)+'" cy="230" r="8.5" fill="'+sk+'"/><circle cx="'+(150+sw+8)+'" cy="230" r="8.5" fill="'+sk+'"/>';
+  else arms='<path d="'+armL+armR+'" fill="'+sk+'"/><path d="M'+(150-sw)+' 112l-8 46 20 4 6-46zM'+(150+sw)+' 112l8 46-20 4-6-46z" fill="'+tc+'"/>';
+  const legs='<path d="M'+(150-sw+4)+' 236h'+(2*sw-8)+'l-4 176q-1 12-14 12t-14-12l-12-120h-8l-12 120q-1 12-14 12t-14-12z" fill="'+(o.bottom||'#51707c')+'"/>';
+  const apron=o.top==='apron'?'<path d="M128 122h44v112h-44z" fill="'+(o.apron||'#e9e2d3')+'"/>':'';
+  const cardi=o.top==='cardigan'?'<path d="M140 110v126h20V110z" fill="'+mixHex(tc,'#ffffff',.55)+'"/>':'';
+  const belly=preg?'<ellipse cx="152" cy="206" rx="42" ry="35" fill="'+tc+'" stroke="'+dk+'" stroke-width="1.5"/>':'';
+  const neck='<rect x="140" y="80" width="20" height="28" rx="6" fill="'+o.skinD+'"/>';
+  const T='<g transform="translate(150 57) scale(.62) translate(-120 -112)">';
+  return legs+T+h.back+'</g>'+arms+torso+cardi+apron+belly+neck+T+fp.ears+fp.face+fp.features+h.front+'</g>';
+}
+
+/* ===== 증례 선택과 초기화 ===== */
+function applyCase(key){
+  CASE=CASES[key]||CASES.htn;const m=CASE.meta;
+  document.body.dataset.look=(m.look&&m.look.sex)||'f';
+  $('#portrait').innerHTML=portraitSVG(m.look);$('#bodyArt').innerHTML=bodySVG(m.look,m.preg);
+  const dl=$('#door');dl.textContent='';
+  [...m.note,['과제',Math.round(LIMIT()/60)+'분 안에 '+(CASE.required.length?'병력청취, 신체진찰, 환자교육을 하세요.':'병력청취와 환자교육을 하세요. (신체진찰은 하지 않는 증례)')]].forEach(([a,b])=>{
+    const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=a;dd.textContent=b;dl.append(dt,dd);});
+  $('#ptLabel').textContent=m.label||m.name+' (환자)';document.body.dataset.preg=m.preg?'1':'';
+  $('#portrait').setAttribute('aria-label','가상 인물 '+(m.label||m.name));
+}
+function reset(msg){
+  setPaused(false);hush();
+  Object.assign(S,{phase:0,done:new Set(),pos:'sit',orderBad:new Set(),region:null,typing:false,jsite:null,jside:{},cardSeen:new Set()});
+  clock.reset();showTime();
+  setPos('sit',true);setPhase(0);
+  $('#result').hidden=true;$('#say').value='';closeCard();drawMarks();
+  $('#mans').textContent='';$('#findings').textContent='';$('#peHint').textContent=PE_HINT;
+  document.querySelectorAll('.spot').forEach(s=>{s.classList.remove('done');s.setAttribute('aria-pressed',false);});
+  $('#bubbleText').textContent=CASE.meta.wait;
+  if(msg){$('#log').textContent='';addLog('sys',msg);}
+}
+const caseSel=$('#caseSel');
+for(const [k,c] of Object.entries(CASES)){const o=document.createElement('option');o.value=k;o.textContent=c.meta.cc;caseSel.appendChild(o);}
+caseSel.addEventListener('change',()=>{applyCase(caseSel.value);reset('새 증례: '+CASE.meta.cc+'. 인사부터 시작하세요.');window.scrollTo({top:0,behavior:'smooth'});});
+$('#btnReset').addEventListener('click',()=>{reset('처음부터 다시 시작합니다.');window.scrollTo({top:0,behavior:'smooth'});});
+applyCase(caseSel.value);reset();
+
+/* ===== GitHub에 붙여넣을 전체 코드 복사 (Claude 아티팩트에서만 보입니다: source.txt가 같이 올라가 있을 때) ===== */
+(function(){let src=null;
+  try{fetch('source.txt').then(r=>r.ok?r.text():Promise.reject()).then(t=>{if(t&&t.indexOf('<!DOCTYPE html>')===0){src=t;$('#srcRow').hidden=false;}}).catch(()=>{});}catch(e){}
+  $('#btnSrc').addEventListener('click',()=>{if(!src)return;const m=$('#srcMsg');
+    try{navigator.clipboard.writeText(src).then(()=>{m.textContent='복사했습니다. GitHub에서 index.html 편집 화면을 열고 전체 선택 후 붙여넣으세요.';},()=>{m.textContent='복사하지 못했습니다. 다시 눌러보세요.';});}
+    catch(e){m.textContent='이 화면에서는 복사가 막혀 있습니다.';}});
+})();
+</script>
+</body>
+</html>
