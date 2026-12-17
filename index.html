@@ -177,7 +177,18 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .chipbtn.off{border-style:dashed;color:var(--muted)}
 .chipbtn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 #pe[data-mode="list"] .toolwrap,#pe[data-mode="list"] #zones{display:none}
-#pe[data-mode="tools"] .figure:not([data-zoom="full"]) .spot{display:none}
+#pe[data-mode="tools"] .spot,#pe[data-mode="tools"] .chips{display:none}
+.zone.big{width:auto;min-width:64px;height:44px;border-radius:22px;padding:0 10px;font-size:.8rem;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.zone.cluster{width:auto;min-width:72px;height:40px;border-radius:20px;padding:0 10px;font-size:.78rem;border-style:double;border-width:4px;background:var(--surface)}
+.zone small{display:block;font-size:.6rem;font-weight:600;color:var(--muted);line-height:1}
+.zone.needpos{border-style:dotted}
+.zone:not(.big):not(.cluster) small{position:absolute;top:100%;left:50%;transform:translateX(-50%);background:var(--surface);border-radius:6px;padding:0 3px}
+.peempty{position:absolute;left:8%;right:8%;top:44%;margin:0;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-weight:600;font-size:.9rem;text-align:center}
+.peempty[hidden]{display:none}
+.coach{margin:4px 0 6px;padding:8px 10px;border-radius:10px;background:var(--flag);color:var(--flag-ink);font-size:.85rem;font-weight:600}
+.coach[hidden],.zoombar[hidden]{display:none}
+.linkbtn{border:0;background:none;color:inherit;text-decoration:underline;font-weight:700;min-height:32px;padding:0 4px}
+.zname{align-self:center;font-weight:600;color:var(--muted);font-size:.85rem;padding:0 4px}
 .zone{position:absolute;transform:translate(-50%,-50%);width:40px;height:40px;min-width:40px;border-radius:50%;border:2px solid var(--accent);background:color-mix(in srgb,var(--surface) 82%,transparent);color:var(--ink);font-size:.62rem;font-weight:700;line-height:1;padding:0;display:grid;place-items:center;white-space:nowrap;overflow:hidden}
 .zone.did{border-style:dashed;background:color-mix(in srgb,var(--accent) 22%,var(--surface))}
 .zone.busy{border-width:3px}
@@ -208,7 +219,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
   <div class="toolwrap">
     <div class="tray" id="toolBar" role="group" aria-label="진찰 도구"></div>
     <div class="seg modes" id="modeBar" role="group" aria-label="도구 방식"></div>
-    <div class="tray zoombar" id="zoomBar" role="group" aria-label="확대할 곳"></div>
+    <p class="coach" id="coach" hidden>도구를 고르고 몸에서 진찰할 곳을 누르세요. 한쪽씩 따로 누릅니다. <button type="button" class="linkbtn" id="coachX">알겠어요</button></p>
+    <div class="tray zoombar" id="zoomBar" role="group" aria-label="보기"></div>
   </div>
   <div class="figure" id="figure" data-pose="sit">
     <svg viewBox="0 0 300 440" aria-hidden="true">
@@ -227,6 +239,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <button class="spot" data-r="abd" style="left:84%;top:44%">복부</button>
     <button class="spot" data-r="leg" style="left:84%;top:78%">다리·발목</button>
     <div id="zones"></div>
+    <p class="peempty" id="peEmpty" hidden role="status"></p>
     <div class="peact" id="peAct" hidden aria-hidden="true"><svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="var(--surface)" stroke="var(--line)" stroke-width="3"/><circle class="pr" cx="20" cy="20" r="18" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" transform="rotate(-90 20 20)" stroke-dasharray="113.1" stroke-dashoffset="113.1"/></svg><span class="ico"></span><span class="ct"></span></div>
   </div>
   <div class="chips" role="group" aria-label="그림 밖 진찰 부위">
@@ -2798,6 +2811,7 @@ $('#btnList').addEventListener('click',()=>{S.pe.list=!S.pe.list;$('#mans').text
   document.querySelectorAll('.spot').forEach(x=>x.setAttribute('aria-pressed',false));
   peHint(S.pe.list?'목록 진찰: 부위를 고르고 진찰을 누르면 그 진찰의 모든 지점을 차례로 합니다 (시간은 도구 진찰과 같습니다).':PE_HINT);peShow();});
 $('#btnVS').addEventListener('click',peVitals);
+$('#coachX').addEventListener('click',()=>peCoach());
 /* ===== 소견 카드: 표준화 환자가 건네는 카드처럼 화면에 띄웁니다 (card:true 소견) ===== */
 let cardBack=null,cardNext=null;/* cardNext: 한 진찰에서 카드 두 장을 차례로 건넬 때 두 번째 카드 */
 const RASH_ART='<svg viewBox="0 0 240 110" role="img" aria-label="발진 그림: 왼팔과 오른쪽 다리에 검붉은 둥근 반이 하나씩. 점선은 500원 동전 크기"><circle cx="62" cy="48" r="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity=".6"/><circle cx="62" cy="48" r="22" fill="#7a2230"/><circle cx="178" cy="48" r="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity=".6"/><circle cx="178" cy="48" r="30" fill="#7a2230" opacity=".95"/><text x="62" y="100" text-anchor="middle" font-size="13" fill="currentColor">왼팔</text><text x="178" y="100" text-anchor="middle" font-size="13" fill="currentColor">오른쪽 다리</text></svg><p class="cardnote">점선 원: 500원 동전 크기</p>';
@@ -2820,7 +2834,7 @@ document.addEventListener('keydown',e=>{if(!S.cardOpen)return;if(e.key==='Escape
 function drawMarks(){
   const g=$('#marks');if(!g)return;g.textContent='';
   const mk=CASE.meta.marks;if(!mk||!S.done.has(mk.after))return;
-  if($('#figure').dataset.view==='b'||S.fig==='lat')return;
+  if($('#figure').dataset.view==='b'||S.fig==='lat'||S.pe&&!S.pe.list&&SCENES[S.pe.rg]||S.pe&&!S.pe.list&&S.pe.rg!=='full')return;
   const A=anchorsOf(S.fig||'sit',bodyParts(CASE.meta.look).sw);
   mk.spots.forEach(p=>{const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
     const xy=p.at?A[p.at]:[p.x,p.y];
@@ -2831,8 +2845,8 @@ function drawMarks(){
 /* 말하기·입력·환자 말 + 진찰 동작·자세 바꾸기·손소독 시간 */
 const counting=()=>!S.paused&&!S.cardOpen&&(S.typing||$('#btnMic').classList.contains('on')||talking()||!!(S.pe&&S.pe.act));
 const clock=makeClock(counting);
-/* 단계별 목표 시간(초): 병력청취 5분, 신체진찰 3분, 환자교육 2분 (전체 12분, 나머지 2분은 여유) */
-const PHASE_TARGET=[300,180,120],PHASE_NAME=['병력청취','신체진찰','환자교육'],PHASE_SHORT=['병력','진찰','교육'];
+/* 단계별 목표 시간(초): 병력청취 5분, 신체진찰 4분 30초, 환자교육 2분 30초 (전체 12분) */
+const PHASE_TARGET=[300,270,150],PHASE_NAME=['병력청취','신체진찰','환자교육'],PHASE_SHORT=['병력','진찰','교육'];
 /* 같은 규칙으로 세되, 그때 켜져 있는 단계에 붙입니다. 단계를 바꾸기 직전에 beat()로 앞 단계까지 마감합니다 */
 const pclock=[0,1,2].map(i=>makeClock(()=>counting()&&S.phase===i));
 function beat(){const n=Date.now();clock.tick(n);pclock.forEach(c=>c.tick(n));}
@@ -3070,10 +3084,10 @@ const SPOTS={
   supine:{face:[11.7,34],neck:[31.7,34],chest:[50,34],abd:[71.7,34],eye:[8.3,85.2],nose:[25,85.2],mouth:[41.7,85.2],arm:[61.7,85.2],leg:[81.7,95.5]},
 };
 function drawFigure(){
-  const pose=S.fig||'sit',m=CASE.meta,rg=S.pe&&!S.pe.list?S.pe.rg:'full',view=rg==='back'?'b':'f';
-  $('#bodyArt').innerHTML=bodySVG(m.look,m.preg,pose,view);
+  const pose=S.fig||'sit',m=CASE.meta,rg=S.pe&&!S.pe.list?S.pe.rg:'full',view=rg==='back'||rg==='full'&&S.pe&&!S.pe.list&&S.pe.view==='b'?'b':'f';
+  $('#bodyArt').innerHTML=S.pe&&!S.pe.list&&SCENES[rg]?sceneSVG(rg):bodySVG(m.look,m.preg,pose,view);
   const sw=bodyParts(m.look,m.preg).sw,A=anchorsOf(pose==='lat'?'supine':pose,sw),ps=SPOTS[pose];
-  const vb=rg==='full'?[0,0,300,440]:regionBox(rg,pose,sw);
+  const vb=rg==='full'||SCENES[rg]?[0,0,300,440]:regionBox(rg,pose,sw);
   const svg=$('#figure').querySelector?$('#figure').querySelector('svg'):null;if(svg&&svg.setAttribute)svg.setAttribute('viewBox',vb.map(x=>x.toFixed(1)).join(' '));
   $('#figure').dataset.zoom=rg;$('#figure').dataset.view=view;
   let lines='',dots='';
@@ -3085,7 +3099,7 @@ function drawFigure(){
     lines+='M'+sx.toFixed(1)+' '+sy.toFixed(1)+'L'+a[0].toFixed(1)+' '+a[1].toFixed(1);
     dots+='<circle cx="'+a[0].toFixed(1)+'" cy="'+a[1].toFixed(1)+'" r="4"/>';
   });
-  const showL=rg==='full'&&pose!=='lat';$('#leads').innerHTML=showL?'<path d="'+lines+'"/>':'';$('#dots').innerHTML=showL?dots:'';
+  const showL=S.pe&&S.pe.list&&pose!=='lat';$('#leads').innerHTML=showL?'<path d="'+lines+'"/>':'';$('#dots').innerHTML=showL?dots:'';
   $('#figure').dataset.pose=pose;
   drawMarks();peRenderZones();peRenderAct();
 }
@@ -3141,7 +3155,7 @@ const TOOL=Object.fromEntries(TOOLS.map(t=>[t.k,t]));
    pos: S 앉아서(의자든 진찰대든) · B 진찰대에 앉아서 · U 누워서 · T 서서 · L 왼쪽으로 돌아누워 · A 앉거나 서서 */
 const LUNG=['luR','luL','llR','llL','buR','buL','bmR','bmL','blR','blL'],QUAD=['RUQ','LUQ','RLQ','LLQ'];
 const SP={
- t_eye:{t:'hand',md:'feel',k:'insp',z:['lidR','lidL'],pos:'S',how:'아래 눈꺼풀을 당겨 결막 보기'},
+ t_eye:{t:'hand',md:'look',k:'insp',z:['eyeR','eyeL'],pos:'S',how:'아래 눈꺼풀을 당겨 결막 보기'},
  t_scl:{t:'hand',md:'look',k:'insp',z:['eyeR','eyeL'],pos:'S'},
  t_xan_eye:{t:'hand',md:'look',k:'insp',z:['lidR','lidL'],pos:'S'},
  t_pupil:{t:'pen',k:'pen',z:['eyeR','eyeL'],pos:'S'},
@@ -3294,7 +3308,7 @@ function orderCheck(m,z){
     const bad=RA_SIDE[s.site];if(bad){if(S.pe.site[s.site]===bad)S.orderBad.add('goodside');else S.done.add('goodside');}}
 }
 /* ===== 상태와 동작 대기열 ===== */
-function peInit(){S.pe={tool:'hand',mode:'look',rg:'full',list:false,pts:{},q:[],act:null,site:{},chooser:null};}
+function peInit(){S.pe={tool:'hand',mode:'look',rg:'full',view:'f',list:false,pts:{},q:[],act:null,site:{},chooser:null};}
 const ptDone=(m,k)=>!!(S.pe.pts[m]&&S.pe.pts[m].has(k));
 const ptCount=m=>S.pe.pts[m]?S.pe.pts[m].size:0;
 const rmOn=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -3352,17 +3366,91 @@ function showFinding(where,text,flag){
   const d=document.createElement('div');d.className='finding'+(flag?' flag':'');
   const s=document.createElement('small');s.textContent=where;d.appendChild(s);d.appendChild(document.createTextNode(text));$('#findings').prepend(d);
 }
+/* ===== 16차: 온몸 그림에서 바로 진찰 =====
+   팔·다리 검사(근력·감각·반사·맥박·부종 등)는 온몸 그림의 큰 부위 네 곳(오른팔·왼팔·오른다리·왼다리)을 한쪽씩 누릅니다.
+   한 번 누르면 그 팔(다리)에서 할 지점을 차례로 합니다 (예: 반사망치 오른팔 = 이두근 → 삼두근, 지점마다 시간은 그대로).
+   얼굴·목·손·가슴처럼 붐비는 곳은 '머리·얼굴 4' 같은 묶음 버튼을 누르면 그곳만 크게 보여 줍니다. */
+const MACRO_OF={uaR:'armRx',elR:'armRx',wrR:'armRx',uaL:'armLx',elL:'armLx',wrL:'armLx',lesA:'armLx',knR:'legRx',shR:'legRx',lesB:'legRx',anR:'legRx',knL:'legLx',shL:'legLx',anL:'legLx'};
+Object.assign(ZN,{armRx:['오른팔','오른팔','limbs'],armLx:['왼팔','왼팔','limbs'],legRx:['오른다리','오른다리','limbs'],legLx:['왼다리','왼다리','limbs']});
+const isMacro=z=>/x$/.test(z)&&ZN[z]&&ZN[z][2]==='limbs';
+function macroXY(z,pose,sw){
+  if(pose==='sit'||pose==='bed')return {armRx:[150-(sw+14),186],armLx:[150+(sw+14),186],legRx:[150-(sw/2+20),318],legLx:[150+(sw/2+20),318]}[z]||null;
+  if(pose==='stand')return {armRx:[150-(sw+14),186],armLx:[150+(sw+14),186],legRx:[150-(sw/2+20),330],legLx:[150+(sw/2+20),330]}[z]||null;
+  return null;
+}
+/* 확대 그림 (팔·손·다리): 어깨·위팔·팔꿈치·아래팔·손목·손가락 / 허벅지·무릎·정강이·발목·발·발가락이 보이게 */
+const SCENES={
+ armR:{pos:{uaR:[150,118],elR:[150,200],wrR:[150,316]}},
+ armL:{pos:{uaL:[150,118],elL:[150,200],wrL:[150,316],lesA:[150,250]}},
+ hands:{pos:{hdR:[92,196],hdL:[208,196],hands:[150,318]}},
+ legs:{pos:{knR:[104,150],knL:[196,150],shR:[104,232],shL:[196,232],lesB:[104,282],anR:[104,336],anL:[196,336],ftR:[96,394],ftL:[204,394]}}};
+function sceneSVG(rg){
+  const o=lookOf(CASE.meta.look),sk=o.skin,skd=o.skinD,tc=o.topColor,bt=o.bottom||'#51707c',ln='var(--line)';
+  const lab=(x,y,t)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" font-size="12" fill="var(--muted)">'+t+'</text>';
+  if(rg==='armR'||rg==='armL'){
+    const side=rg==='armR'?'오른팔':'왼팔';
+    const fing=[-18,-9,0,9,18].map((d,i)=>'<rect x="'+(150+d-4)+'" y="'+(372+(i===2?0:i===0||i===4?10:4))+'" width="8" height="'+(i===0?26:i===4?24:36)+'" rx="4" fill="'+sk+'"/>').join('');
+    const marks=CASE.meta.marks&&S.done.has(CASE.meta.marks.after)&&rg==='armL'?'<circle cx="150" cy="250" r="9" fill="#7a2230"/>':'';
+    return '<g>'+lab(150,24,side+' (환자 기준)')+
+      '<path d="M108 40q42-16 84 0l-6 46h-72z" fill="'+tc+'"/>'+/* 어깨와 걷어 올린 소매 */
+      '<path d="M124 82h52l-6 112h-40z" fill="'+sk+'"/>'+/* 위팔 */
+      '<ellipse cx="150" cy="200" rx="22" ry="14" fill="'+skd+'"/>'+/* 팔꿈치 */
+      '<path d="M130 204h40l-6 104h-28z" fill="'+sk+'"/>'+/* 아래팔 */
+      '<rect x="134" y="306" width="32" height="16" rx="6" fill="'+skd+'"/>'+/* 손목 */
+      '<path d="M128 322h44l4 54h-52z" fill="'+sk+'"/>'+fing+/* 손등과 손가락 */
+      '<path d="M108 84h84" stroke="'+mixHex(tc,'#000000',.2)+'" stroke-width="5"/>'+marks+
+      lab(206,122,'위팔')+lab(206,204,'팔꿈치')+lab(206,262,'아래팔')+lab(206,320,'손목')+lab(206,392,'손·손가락')+'</g>';}
+  if(rg==='hands'){
+    const hand=(cx,mir)=>{const f=[-24,-12,0,12,24].map((d,i)=>{const th=(mir?i===4:i===0);return '<rect x="'+(cx+d-5)+'" y="'+(th?206:150+(i===2?0:8))+'" width="10" height="'+(th?40:62)+'" rx="5" fill="'+sk+'"'+(th?' transform="rotate('+(mir?-35:35)+' '+(cx+d)+' 226)"':'')+'/>';}).join('');
+      return '<path d="M'+(cx-30)+' 200h60l4 70h-68z" fill="'+sk+'"/>'+f+'<rect x="'+(cx-26)+'" y="266" width="52" height="20" rx="6" fill="'+skd+'"/>';};
+    return '<g>'+lab(92,120,'오른손')+lab(208,120,'왼손')+hand(92,false)+hand(208,true)+'<path d="M60 286v70M124 286v70M176 286v70M240 286v70" stroke="'+tc+'" stroke-width="0"/>'+lab(150,360,'두 손을 앞으로')+'</g>';}
+  if(rg==='legs'){
+    const leg=(x)=>'<path d="M'+(x-26)+' 30h52l-6 110h-40z" fill="'+bt+'"/>'+/* 허벅지(바지 걷음) */
+      '<ellipse cx="'+x+'" cy="150" rx="22" ry="14" fill="'+skd+'"/>'+/* 무릎 */
+      '<path d="M'+(x-18)+' 158h36l-4 170h-28z" fill="'+sk+'"/>'+/* 정강이 */
+      '<rect x="'+(x-15)+'" y="326" width="30" height="20" rx="7" fill="'+skd+'"/>'+/* 발목 */
+      '<path d="M'+(x-16)+' 344h32l10 40q2 14-14 14h-34q-8 0-6-12z" fill="'+sk+'"/>'+/* 발 */
+      [-16,-8,0,8,16].map(d=>'<circle cx="'+(x+d)+'" cy="400" r="4" fill="'+skd+'"/>').join('');
+    const marks=CASE.meta.marks&&S.done.has(CASE.meta.marks.after)?'<circle cx="104" cy="282" r="10" fill="#7a2230"/>':'';
+    return '<g>'+lab(104,20,'오른다리')+lab(196,20,'왼다리')+leg(104)+leg(196)+marks+lab(150,80,'허벅지')+lab(150,154,'무릎')+lab(150,236,'정강이')+lab(150,340,'발목')+lab(150,428,'발·발가락')+'</g>';}
+  return '';
+}
+const zonePos=(z,pose,sw,rg)=>{if(rg&&SCENES[rg]&&SCENES[rg].pos[z])return zoneXY(z,pose,sw)?SCENES[rg].pos[z]:null;if(isMacro(z))return macroXY(z,pose,sw);return zoneXY(z,pose,sw);};
+const POSE_PH={sit:'의자나 진찰대에 앉은',bed:'진찰대에 앉은',supine:'진찰대에 누운',stand:'일어선',lat:'왼쪽으로 돌아누운'};
+const POSE_TAG={sit:'앉아서',bed:'진찰대',supine:'누워서',stand:'서서',lat:'돌아누워'};
+const PART_NM={armRx:'팔',armLx:'팔',legRx:'다리',legLx:'다리',head:'머리·얼굴',neck:'목',chest:'가슴',back:'등',hands:'손',abd:'배',pelvis:'골반',full:'온몸·발',legs:'발'};
+const partOf=z=>isMacro(z)?z:MACRO_OF[z]||(z==='ftR'||z==='ftL'?'legs':ZN[z][2]);
+/* 지금 도구로 할 수 있는 곳과 자세: '근력: 팔은 지금 누를 수 있어요. 다리는 진찰대에 앉은 뒤 누르세요.' */
+function peWhere(){
+  const {tool,mode}=S.pe,t=TOOL[tool],nm=t.name+(t.modes?'('+t.modes.find(x=>x[0]===mode)[1]+')':'');
+  const ms=Object.keys(SP).filter(m=>MAN[m]&&SP[m].t===tool&&(!SP[m].md||SP[m].md===mode));if(!ms.length)return nm+': 이 도구로 하는 진찰이 없습니다.';
+  const now=new Set(),later=new Map();
+  for(const m of ms)for(const z of SP[m].z){const p=PART_NM[partOf(z)]||ZN[z][0];if(posOK(m,S.pos))now.add(p);else{const q=nearPose(m,S.pos);if(!now.has(p))later.set(p,q);}}
+  for(const p of now)later.delete(p);
+  const j=a=>[...a].join('·');const eun=w=>{const c=w.charCodeAt(w.length-1)-0xac00;return w+(c>=0&&c<11172&&c%28?'은':'는');};let s=nm+': ';
+  if(now.size)s+=eun(j(now))+' 지금 누를 수 있어요.';
+  const byPose={};for(const [p,q] of later)(byPose[q]=byPose[q]||[]).push(p);
+  for(const [q,ps] of Object.entries(byPose))s+=' '+eun(ps.join('·'))+' '+POSE_PH[q]+' 뒤 누르세요.';
+  return s;
+}
 /* ===== 부위를 눌렀을 때 ===== */
 function candidates(z){
   const {tool,mode}=S.pe;
-  return Object.keys(SP).filter(m=>MAN[m]&&SP[m].t===tool&&(!SP[m].md||SP[m].md===mode)&&SP[m].z.includes(z));
+  const cs=Object.keys(SP).filter(m=>MAN[m]&&SP[m].t===tool&&(!SP[m].md||SP[m].md===mode)&&(isMacro(z)?SP[m].z.some(y=>MACRO_OF[y]===z):SP[m].z.includes(z)));
+  /* 팔·다리 큰 부위는 팔·다리 검사가 먼저: 관절 진찰(손목 등)은 '크게 보기'의 팔 그림에서 */
+  if(isMacro(z)&&cs.some(m=>!SP[m].site))return cs.filter(m=>!SP[m].site);
+  return cs;
 }
-function nextPoint(m,z){const s=SP[m];for(let p=0;p<(s.pass||1);p++){const k=s.pass?z+'#'+p:z;if(!ptDone(m,k)&&!(S.pe.act&&S.pe.act.m===m&&S.pe.act.k===k)&&!S.pe.q.some(x=>x.m===m&&x.k===k)){
-  if(s.pass&&p>0&&s.z.some(y=>!ptDone(m,y+'#0')&&!S.pe.q.some(x=>x.m===m&&x.k===y+'#0')&&!(S.pe.act&&S.pe.act.m===m&&S.pe.act.k===y+'#0')))return null;return k;}}return null;}
+const busyPt=(m,k)=>S.pe.act&&S.pe.act.m===m&&S.pe.act.k===k||S.pe.q.some(x=>x.m===m&&x.k===k);
+/* 그 진찰에서 이 부위(큰 부위면 그 팔·다리 전체)에 남은 지점들 */
+const macroPts=(m,z)=>ptsOf(m).filter(k=>MACRO_OF[ptZone(k)]===z&&!ptDone(m,k)&&!busyPt(m,k));
+function nextPoint(m,z){if(isMacro(z)){const r=macroPts(m,z);return r.length?r[0]:null;}
+  const s=SP[m];for(let p=0;p<(s.pass||1);p++){const k=s.pass?z+'#'+p:z;if(!ptDone(m,k)&&!busyPt(m,k)){
+  if(s.pass&&p>0&&s.z.some(y=>!ptDone(m,y+'#0')&&!busyPt(m,y+'#0')))return null;return k;}}return null;}
 function peTap(z){
   if(S.paused)return;
   const cs=candidates(z);
-  if(!cs.length){peHint(ZN[z][0]+': '+TOOL[S.pe.tool].name+'(으)로 여기서 할 진찰이 없습니다. 다른 도구나 방식을 고르세요.');return;}
+  if(!cs.length){peHint(ZN[z][0]+': '+TOOL[S.pe.tool].name+'(으)로 여기서 할 진찰이 없습니다. '+peWhere());return;}
   const open=cs.filter(m=>nextPoint(m,z));
   if(!open.length){peHint(ZN[z][0]+': 이 도구로 할 진찰은 이미 했습니다'+(SP[cs[0]].pass?' (얕게 촉진을 네 곳 모두 한 뒤 깊게 촉진)':'')+'.');return;}
   if(open.length>1)return peChoose(z,open);
@@ -3376,7 +3464,9 @@ function peChoose(z,ms){
 function peRun(m,z,all){
   const goPos=nearPose(m,S.pos);
   const pending=S.pe.q.filter(x=>x.kind==='pose').map(x=>x.p).pop()||(S.pe.act&&S.pe.act.kind==='pose'?S.pe.act.p:S.pos);
-  const go=()=>{if(all){for(const k of ptsOf(m))if(!ptDone(m,k)&&!S.pe.q.some(x=>x.m===m&&x.k===k))peDo({kind:'pt',m,k});}else{const k=nextPoint(m,z);if(k)peDo({kind:'pt',m,k});}};
+  const go=()=>{if(all){for(const k of ptsOf(m))if(!ptDone(m,k)&&!S.pe.q.some(x=>x.m===m&&x.k===k))peDo({kind:'pt',m,k});}
+    else if(z&&isMacro(z)){const ks=macroPts(m,z);ks.forEach(k=>peDo({kind:'pt',m,k}));if(ks.length>1)peHint(ZN[z][0]+': '+MAN[m].label.replace(/\s*\(.*\)$/,'')+' '+ks.length+'단계를 차례로 합니다 ('+ks.map(k=>ZN[ptZone(k)][0].replace(/^(오른|왼)쪽 /,'')).join(' → ')+').');}
+    else{const k=nextPoint(m,z);if(k)peDo({kind:'pt',m,k});}};
   if(MAN[m].consent&&!S.done.has(m+'_c'))return peConsent(m,()=>peRun(m,z,all));
   if(!posOK(m,pending))return peAskPos(goPos,MAN[m],()=>peRun(m,z,all));
   $('#mans').textContent='';go();
@@ -3398,7 +3488,7 @@ function pePose(p,then){
 }
 /* ===== 그리기 ===== */
 function regionBox(rg,pose,sw){
-  if(rg==='full')return [0,0,300,440];
+  if(rg==='full'||SCENES[rg])return [0,0,300,440];
   const pts=Object.keys(ZN).filter(z=>ZN[z][2]===rg).map(z=>zoneXY(z,pose,sw)).filter(Boolean);
   if(!pts.length)return [0,0,300,440];
   const pd=rg==='head'?6:14;let x0=Math.min(...pts.map(p=>p[0]))-pd,x1=Math.max(...pts.map(p=>p[0]))+pd,y0=Math.min(...pts.map(p=>p[1]))-pd,y1=Math.max(...pts.map(p=>p[1]))+pd;
@@ -3409,43 +3499,68 @@ const rgAvail=(rg,pose,sw)=>rg==='full'||Object.keys(ZN).some(z=>ZN[z][2]===rg&&
 const RG_POSE={head:'S',neck:'S',chest:'S',back:'S',armR:'S',hands:'S',armL:'S',legs:'S',abd:'U',pelvis:'U'};
 function peZoom(rg){
   const sw=bodyParts(CASE.meta.look,CASE.meta.preg).sw;
-  if(!rgAvail(rg,S.pos,sw)){const p=POS_OK[RG_POSE[rg]].slice().sort((a,b)=>poseCost(S.pos,a)-poseCost(S.pos,b))[0];
+  if(rg!=='full'&&!rgAvail(rg,S.pos,sw)){const p=POS_OK[RG_POSE[rg]].slice().sort((a,b)=>poseCost(S.pos,a)-poseCost(S.pos,b))[0];
     peAskPos(p,null,()=>{S.pe.rg=rg;});return;}
-  S.pe.rg=rg;drawFigure();peRenderBar();
+  S.pe.rg=rg;if(rg==='back')S.pe.view='b';else if(rg!=='full')S.pe.view='f';drawFigure();peRenderBar();peHint(rg==='full'?peWhere():RG[rg]+'만 크게 보고 있습니다. 부위를 누르세요. ‘← 전체’로 돌아갑니다.');
 }
+/* 도구 줄과 방식, 그리고 '← 전체'(확대 중) 또는 '앞/뒤'(온몸 그림에서 뒤쪽 진찰이 있을 때) */
 function peRenderBar(){
-  const bar=$('#zoomBar');if(!bar)return;bar.textContent='';const sw=bodyParts(CASE.meta.look,CASE.meta.preg).sw;
-  for(const rg of RG_ORDER){const b=document.createElement('button');b.type='button';b.className='chipbtn'+(rgAvail(rg,S.pos,sw)?'':' off');b.textContent=RG[rg];
-    if(!rgAvail(rg,S.pos,sw))b.setAttribute('aria-label',RG[rg]+' (자세를 바꿔야 합니다)');
-    b.setAttribute('aria-pressed',S.pe.rg===rg);b.onclick=()=>peZoom(rg);bar.appendChild(b);}
+  const bar=$('#zoomBar');
+  if(bar){bar.textContent='';
+    if(S.pe.rg!=='full'){const b=document.createElement('button');b.type='button';b.className='chipbtn back';b.textContent='← 전체';b.setAttribute('aria-label','온몸 그림으로 돌아가기');b.onclick=()=>peZoom('full');bar.appendChild(b);
+      const sp=document.createElement('span');sp.className='zname';sp.textContent=RG[S.pe.rg]+' 확대';bar.appendChild(sp);}
+    else{if(Object.keys(ZN).some(z=>zoneView(z)==='b'&&candidates(z).length)){
+      for(const [v,t] of [['f','앞모습'],['b','뒷모습']]){const b=document.createElement('button');b.type='button';b.className='chipbtn';b.textContent=t;b.setAttribute('aria-pressed',(S.pe.view||'f')===v);b.onclick=()=>{S.pe.view=v;drawFigure();peRenderBar();};bar.appendChild(b);}}
+      /* 크게 보기: 팔·손·다리 그림 (관절, 손가락, 발가락처럼 세밀한 곳) */
+      const sw=bodyParts(CASE.meta.look,CASE.meta.preg).sw,big=['armR','hands','armL','legs'].filter(rg=>rgAvail(rg,S.pos,sw)&&Object.keys(ZN).some(z=>ZN[z][2]===rg&&candidates(z).length));
+      if(big.length){const sp=document.createElement('span');sp.className='zname';sp.textContent='크게 보기';bar.appendChild(sp);
+        for(const rg of big){const b=document.createElement('button');b.type='button';b.className='chipbtn';b.textContent=RG[rg];b.setAttribute('aria-label',RG[rg]+' 크게 보기');b.onclick=()=>peZoom(rg);bar.appendChild(b);}}}
+    bar.hidden=!bar.children.length;}
   const tb=$('#toolBar');if(tb){tb.textContent='';for(const t of TOOLS){const b=document.createElement('button');b.type='button';b.className='tool';b.dataset.tool=t.k;
     b.setAttribute('aria-pressed',S.pe.tool===t.k);b.setAttribute('aria-label',t.name);
     b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+t.icon+'</svg><span>'+t.name+'</span>';
-    b.onclick=()=>{S.pe.tool=t.k;if(t.modes&&!t.modes.some(x=>x[0]===S.pe.mode))S.pe.mode=t.modes[0][0];peRenderBar();peRenderZones();peHint(peToolHint());};tb.appendChild(b);}}
+    b.onclick=()=>{S.pe.tool=t.k;if(t.modes&&!t.modes.some(x=>x[0]===S.pe.mode))S.pe.mode=t.modes[0][0];if((S.pe.view||'f')==='b'&&!Object.keys(ZN).some(z=>zoneView(z)==='b'&&candidates(z).length))S.pe.view='f';peRenderBar();drawFigure();peHint(peToolHint());};tb.appendChild(b);}}
   const ms=$('#modeBar');if(ms){ms.textContent='';const t=TOOL[S.pe.tool];ms.hidden=!t.modes;
-    if(t.modes)for(const [k,n] of t.modes){const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('aria-pressed',S.pe.mode===k);b.onclick=()=>{S.pe.mode=k;peRenderBar();peRenderZones();peHint(peToolHint());};ms.appendChild(b);}}
+    if(t.modes)for(const [k,n] of t.modes){const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('aria-pressed',S.pe.mode===k);b.onclick=()=>{S.pe.mode=k;peRenderBar();drawFigure();peHint(peToolHint());};ms.appendChild(b);}}
 }
-function peToolHint(){const t=TOOL[S.pe.tool];const md=t.modes?'('+t.modes.find(x=>x[0]===S.pe.mode)[1]+')':'';
-  return t.name+md+' 선택됨. '+(S.pe.rg==='full'?'진찰할 곳을 눌러 확대한 뒤 부위를 누르세요.':'부위를 누르면 그 자리에서 진찰합니다. 누른 순서대로 기다렸다가 합니다.');}
-/* 확대된 묶음에서 지금 도구로 할 수 있는 부위 버튼을 그립니다 */
+function peToolHint(){return S.pe.rg==='full'?peWhere():peWhere()+' (지금은 '+RG[S.pe.rg]+'만 크게 보고 있어요)';}
+/* 지금 도구로 할 수 있는 부위 버튼: 온몸 그림에서는 큰 부위(팔·다리)와, 40px로 겹치지 않는 부위는 그대로, 붐비는 곳은 묶음 버튼 */
 function peRenderZones(){
   const box=$('#zones');if(!box)return;box.textContent='';
   if(!S.pe||S.pe.list||S.phase!==1)return;
-  const pose=S.fig||'sit',sw=bodyParts(CASE.meta.look,CASE.meta.preg).sw,vb=regionBox(S.pe.rg,pose,sw);
-  const view=S.pe.rg==='back'?'b':'f';
-  for(const z of Object.keys(ZN)){
-    if(S.pe.rg!=='full'&&ZN[z][2]!==S.pe.rg)continue;if(S.pe.rg==='full'&&ZN[z][2]!=='full')continue;
-    if(zoneView(z)!==view)continue;const xy=zoneXY(z,pose,sw);if(!xy)continue;
-    const cs=candidates(z);if(!cs.length)continue;
-    const b=document.createElement('button');b.type='button';b.className='zone';b.dataset.z=z;
-    const all=cs.every(m=>ptsOf(m).filter(k=>ptZone(k)===z).every(k=>ptDone(m,k)));
-    const busy=S.pe.act&&S.pe.act.kind==='pt'&&ptZone(S.pe.act.k)===z,qn=S.pe.q.filter(x=>x.kind==='pt'&&ptZone(x.k)===z).length;
+  const pose=S.fig||'sit',sw=bodyParts(CASE.meta.look,CASE.meta.preg).sw,rg=S.pe.rg,vb=regionBox(rg,pose,sw);
+  const view=rg==='back'||rg==='full'&&S.pe.view==='b'?'b':'f';
+  let items=[];
+  if(rg==='full'){const seen=new Set();
+    for(const z of Object.keys(ZN)){if(isMacro(z)||zoneView(z)!==view)continue;if(!candidates(z).length)continue;
+      const mz=MACRO_OF[z];if(mz){if(!seen.has(mz)){const xy=macroXY(mz,pose,sw);if(xy){seen.add(mz);items.push({z:mz,xy,rg:'limbs'});}}continue;}
+      const xy=zoneXY(z,pose,sw);if(xy)items.push({z,xy,rg:ZN[z][2]==='legs'&&/^ft/.test(z)?'feet':ZN[z][2]});}
+    const fr=$('#figure').getBoundingClientRect?$('#figure').getBoundingClientRect():null;const W=fr&&fr.width||300,k=W/300,MIN=46/k;
+    const near=(a,b)=>Math.abs(a.xy[0]-b.xy[0])<MIN&&Math.abs(a.xy[1]-b.xy[1])<MIN*.9;
+    const clus=new Set();let changed=true;
+    while(changed){changed=false;const shown=items.filter(i=>!clus.has(i.rg));
+      for(let a=0;a<shown.length;a++)for(let b=a+1;b<shown.length;b++)if(near(shown[a],shown[b])){const g=shown[a].rg===shown[b].rg?shown[a].rg:(shown[a].rg==='limbs'?shown[b].rg:shown[a].rg);if(g!=='limbs'&&g!=='full'&&!clus.has(g)){clus.add(g);changed=true;}}}
+    const out=items.filter(i=>!clus.has(i.rg));
+    for(const g of clus){const its=items.filter(i=>i.rg===g);const zrg=g==='feet'?'legs':g;out.push({cluster:zrg,n:its.length,xy:[its.reduce((s,i)=>s+i.xy[0],0)/its.length,its.reduce((s,i)=>s+i.xy[1],0)/its.length]});}
+    /* 묶음 버튼이 다른 버튼과 겹치면 위아래로 비켜 놓습니다 (버튼 크기를 그림 단위로 어림) */
+    const sz=i=>i.cluster?[((RG[i.cluster].length+2)*12+28)/k,44/k]:isMacro(i.z)?[(ZN[i.z][1].length*13+24)/k,48/k]:[44/k,44/k];
+    const hit=(a,b)=>{const [wa,ha]=sz(a),[wb,hb]=sz(b);return Math.abs(a.xy[0]-b.xy[0])<(wa+wb)/2&&Math.abs(a.xy[1]-b.xy[1])<(ha+hb)/2;};
+    for(const c of out.filter(i=>i.cluster)){const base=c.xy[1];for(let d=0;d<=120;d+=6){let ok=false;for(const sg of d?[1,-1]:[1]){c.xy=[c.xy[0],base+sg*d];if(c.xy[1]>20&&c.xy[1]<420&&!out.some(o=>o!==c&&hit(c,o))){ok=true;break;}}if(ok)break;}}
+    items=out;}
+  else for(const z of Object.keys(ZN)){if(isMacro(z)||ZN[z][2]!==rg||zoneView(z)!==view)continue;if(!candidates(z).length)continue;const xy=zonePos(z,pose,sw,rg);if(xy)items.push({z,xy});}
+  const pct=xy=>[((xy[0]-vb[0])/vb[2]*100).toFixed(2)+'%',((xy[1]-vb[1])/vb[3]*100).toFixed(2)+'%'];
+  for(const it of items){const b=document.createElement('button');b.type='button';const [l,t]=pct(it.xy);b.style.left=l;b.style.top=t;
+    if(it.cluster){b.className='zone cluster';b.dataset.cluster=it.cluster;b.textContent=RG[it.cluster]+' '+it.n;b.setAttribute('aria-label',RG[it.cluster]+': 진찰할 곳 '+it.n+'개, 눌러서 크게 보기');b.onclick=()=>peZoom(it.cluster);box.appendChild(b);continue;}
+    const z=it.z,cs=candidates(z);b.className='zone'+(isMacro(z)?' big':'');b.dataset.z=z;
+    const pts=cs.flatMap(m=>ptsOf(m).filter(k=>isMacro(z)?MACRO_OF[ptZone(k)]===z:ptZone(k)===z).map(k=>[m,k]));
+    const all=pts.every(([m,k])=>ptDone(m,k)),busy=pts.some(([m,k])=>S.pe.act&&S.pe.act.m===m&&S.pe.act.k===k),qn=pts.filter(([m,k])=>S.pe.q.some(x=>x.m===m&&x.k===k)).length;
     if(all)b.classList.add('did');if(busy)b.classList.add('busy');
-    b.textContent=ZN[z][1];b.style.left=((xy[0]-vb[0])/vb[2]*100).toFixed(2)+'%';b.style.top=((xy[1]-vb[1])/vb[3]*100).toFixed(2)+'%';
+    const need=cs.every(m=>!posOK(m,S.pos))?nearPose(cs[0],S.pos):null;if(need)b.classList.add('needpos');
+    b.textContent=ZN[z][1];if(need){const sm=document.createElement('small');sm.textContent=POSE_TAG[need];b.appendChild(sm);}
     const prog=cs.map(m=>MAN[m].label.replace(/\s*\(.*\)$/,'')+' '+ptCount(m)+'/'+ptsOf(m).length).join(', ');
-    b.setAttribute('aria-label',ZN[z][0]+' · '+TOOL[S.pe.tool].name+(all?' · 했음':'')+(qn?' · 대기':'')+' · '+prog);
-    b.onclick=()=>{S.pe.lastZone=z;peTap(z);};box.appendChild(b);
-  }
+    b.setAttribute('aria-label',ZN[z][0]+' · '+TOOL[S.pe.tool].name+(need?' · '+POS[need].state+'에서 합니다':'')+(all?' · 했음':'')+(qn?' · 대기':'')+' · '+prog);
+    b.onclick=()=>{S.pe.lastZone=z;peTap(z);};box.appendChild(b);}
+  const st=$('#peEmpty');if(st){st.hidden=!!items.length;st.textContent=items.length?'':peWhere();}
 }
 /* 진찰 중: 그 자리에 도구 그림과 진행 고리 (움직임 줄이기면 고리 없이 남은 초) */
 function peRenderAct(){
@@ -3455,9 +3570,10 @@ function peRenderAct(){
     if(a&&a.kind==='pose'){el.style.left='50%';el.style.top='50%';el.dataset.kind='pose';const s=Math.max(0,Math.ceil(a.left/1000));el.querySelector('.ct').textContent=POS[a.p].ask.replace(/도록 안내하기$/,'는 중')+' '+s+'초';el.querySelector('.ico').innerHTML='';setRing(el,1-a.left/a.total);}
     const st=$('#listStep');if(st){st.hidden=!(a&&S.pe.list);if(a&&S.pe.list)st.textContent=(a.kind==='pt'?taskName(a):a.kind==='pose'?POS[a.p].ask:'손소독')+' · 남은 '+Math.max(0,Math.ceil(a.left/1000))+'초'+(S.pe.q.length?' · 다음 '+S.pe.q.length+'개':'');}
     return;}
-  const z=ptZone(a.k),pose=S.fig||'sit',sw=bodyParts(CASE.meta.look,CASE.meta.preg).sw,xy=zoneXY(z,pose,sw),vb=regionBox(S.pe.rg,pose,sw);
+  const z=ptZone(a.k),pose=S.fig||'sit',sw=bodyParts(CASE.meta.look,CASE.meta.preg).sw,vb=regionBox(S.pe.rg,pose,sw);
+  const xy=S.pe.rg==='full'?(MACRO_OF[z]?macroXY(MACRO_OF[z],pose,sw):zoneXY(z,pose,sw)):zonePos(z,pose,sw,S.pe.rg);
   el.hidden=false;el.dataset.kind='pt';
-  if(xy&&ZN[z][2]===S.pe.rg||xy&&S.pe.rg==='full'){el.style.left=((xy[0]-vb[0])/vb[2]*100)+'%';el.style.top=((xy[1]-vb[1])/vb[3]*100)+'%';}else{el.style.left='50%';el.style.top='50%';}
+  if(xy){el.style.left=((xy[0]-vb[0])/vb[2]*100)+'%';el.style.top=((xy[1]-vb[1])/vb[3]*100)+'%';}else{el.style.left='50%';el.style.top='50%';}
   el.querySelector('.ico').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+TOOL[SP[a.m].t].icon+'</svg>';
   el.querySelector('.ct').textContent=Math.max(0,Math.ceil(a.left/1000))+'초';setRing(el,1-a.left/a.total);
 }
@@ -3467,8 +3583,10 @@ function peShow(){
   if(!S.pe)return;const pe=$('#pe');if(pe)pe.dataset.mode=S.pe.list?'list':'tools';
   const lb=$('#btnList');if(lb){lb.setAttribute('aria-pressed',S.pe.list);}
   const sw=bodyParts(CASE.meta.look,CASE.meta.preg).sw;if(!rgAvail(S.pe.rg,S.pos,sw))S.pe.rg='full';
-  peRenderBar();drawFigure();
+  peRenderBar();drawFigure();peHint(peToolHint());
+  const co=$('#coach');if(co){let seen=peCoach.seen;try{seen=seen||sessionStorage.getItem('cpx-coach')==='1';}catch(e){}co.hidden=!!seen||S.pe.list;}
 }
+function peCoach(){peCoach.seen=true;try{sessionStorage.setItem('cpx-coach','1');}catch(e){}const co=$('#coach');if(co)co.hidden=true;}
 /* 활력징후 카드 (상황 지침의 활력징후에서. '정상'만 적힌 것은 정상) */
 function vitalsText(){
   const n=(CASE.meta.note||[]).find(x=>/활력징후/.test(x[0]));const v=n?n[1]:'';
