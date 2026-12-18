@@ -1589,6 +1589,7 @@ function smalltalk(c){
   return [
    ...Object.keys(EXTRA_Q).map(k=>({id:'fb_x_'+k,fb:1,m:R(EXTRA_Q[k]),ans:ex[k]||EXTRA_DEF[k]})),
    {id:'fb_more',fb:1,m:R(/다른.{0,6}(불편|증상|아픈|문제)|그밖에|더.{0,2}(불편|아프)|더(있으|없으)|또(다른)?.{0,2}(있|없|불편)|이외에|그외에|그(것|거)말고/),ans:c.meta.nothing||'아니요, 그것 말고는 없어요.'},
+   {id:'fb_event',fb:1,m:R(/(특정|특별한?|어떤|무슨)(상황|계기|일|사건)(이|가)?.{0,10}(이후|후에|후로|뒤(에|로|부터)|있고|있은|겪|때문|나서)|계기(가|는|라도|같은게?)?.{0,4}(있|될|됐|된)|(그|증상|아프기|생기기)전에.{0,6}(특별한|무슨|어떤)(일|상황)/),ans:ex.event||'글쎄요, 특별히 떠오르는 건 없어요.'},
    {id:'fb_story',fb:1,m:R(/자세히|설명해|말씀해(주(?!셔서)|보)|이야기해|얘기해|어떻게.{0,4}(불편|아프)신지|무슨뜻|무슨말|무슨의미|어떤(의미|뜻)|그게뭐|어떤(상태|상황)이?(신지|세요)/,/(면|때는?|경우).{0,8}(말씀|얘기|이야기)|언제든|바로말씀|편하게|비밀|보장|부담/),ans:c.meta.story||'네.'},
    /* 이 증례에 사회력·여성력 항목이 없을 때 (채점 없음) */
    ...(c.items.some(i=>i.id==='diet')?[]:[{id:'fb_diet',fb:1,m:(x,t)=>!fFrame(x)&&R(K.diet,K.ADVICE)(x,t),ans:ex.diet||'식사는 평소대로 잘 챙겨 먹어요.'}]),
@@ -1656,7 +1657,7 @@ function genLetter(c,x){
 }
 /* ===== 매칭과 채점 (화면과 무관한 순수 함수) ===== */
 /* 받아쓰기에서 자주 틀리는 말을 바로잡습니다 (띄어쓰기를 없앤 뒤, 문맥이 분명할 때만) */
-const STT_FIX=[[/가면(방지|예방|위험|우려|될까|되지않)/g,'감염$1'],[/감연/g,'감염'],[/발쩍/g,'발적'],[/두드럭이/g,'두드러기'],[/접중|점종/g,'접종'],[/일본내염/g,'일본뇌염'],[/포리오|폴리요/g,'폴리오'],[/인플랜자|인프루엔자/g,'인플루엔자'],[/디티에이(피|비)|디티에피/g,'디티에이피'],[/엠엠에이알|엠엔알/g,'엠엠알'],[/혈합/g,'혈압'],[/흡현/g,'흡연'],[/음조/g,'음주'],[/(시간|분|하루|일|주|달|개월|년)인해/g,'$1이내'],
+const STT_FIX=[[/(어떤|어느)(부분|부위|곳|데)(이|가|은|는)?(정확히)?(아프|아픈|불편|통증)/g,'어디가$5'],[/(아픈|불편한)(부분|부위|곳|데)(이|가|은|는)?(어디|어떤|어느)/g,'어디가아프'],[/가면(방지|예방|위험|우려|될까|되지않)/g,'감염$1'],[/감연/g,'감염'],[/발쩍/g,'발적'],[/두드럭이/g,'두드러기'],[/접중|점종/g,'접종'],[/일본내염/g,'일본뇌염'],[/포리오|폴리요/g,'폴리오'],[/인플랜자|인프루엔자/g,'인플루엔자'],[/디티에이(피|비)|디티에피/g,'디티에이피'],[/엠엠에이알|엠엔알/g,'엠엠알'],[/혈합/g,'혈압'],[/흡현/g,'흡연'],[/음조/g,'음주'],[/(시간|분|하루|일|주|달|개월|년)인해/g,'$1이내'],
  [/(약|술|커피|밥|식사|음식|진통제|맥주|소주)(을|를|은|는|도)?들으(셨|시)/g,'$1$2드$3'],[/(번|팔|혈압|측정)(.{0,3})잤/g,'$1$2쟀'],
  [/(몸|다리|발|얼굴|손|눈)(이|가|은|는|도)?붙/g,'$1$2붓'],[/충분히시/g,'충분히쉬'],[/(분|이상|휴식)시(고|신|셨)/g,'$1쉬$2'],[/시고(재|쟀|측정)/g,'쉬고$1'],
  [/젠(거|게|것|뒤|후|건|혈압)/g,'잰$1'],[/소면/g,'소변'],[/거폼/g,'거품'],[/어지렵/g,'어지럽'],[/뻐뻐/g,'뻣뻣'],[/분비무(?!물)/g,'분비물'],
@@ -2529,6 +2530,7 @@ function fillVoices(){
   const list=sx==='m'?koVoices.filter(v=>MALE_V.test(v.name)).concat(koVoices.filter(v=>!MALE_V.test(v.name))):koVoices;
   list.forEach(v=>add(v.name,v.name+(MALE_V.test(v.name)?' (남성)':'')));
   if(tts)add('claude','Claude 음성');
+  if(ST.avail)(sx==='m'?ST.M.concat(ST.F):ST.F.concat(ST.M)).forEach(k=>add('st:'+k,'고품질 '+(k[0]==='M'?'남 ':'여 ')+k[1]+' (베타, 첫 다운로드 약 400MB)'));
   voiceSel.setAttribute('aria-label',SEX_LABEL[sx]);
   voiceSel.hidden=!voiceSel.options.length;
   $('#btnVoiceTry').hidden=voiceSel.hidden;
@@ -2539,13 +2541,15 @@ function fillVoices(){
 function engine(){
   const sx=sexOf(),pref=VPREF[sx];
   if(pref==='claude'&&tts)return 'claude';
+  if(pref&&pref.slice(0,3)==='st:'&&ST.avail)return pref;
   if(pref&&koVoices.some(v=>v.name===pref))return pref;
   if(sx==='m'){const mv=koVoices.find(v=>MALE_V.test(v.name));if(mv)return mv.name;if(tts)return 'claude';}
   else{const fv=koVoices.find(v=>!MALE_V.test(v.name));if(fv)return fv.name;}
   if(koVoices.length)return koVoices[0].name;
-  return tts?'claude':'';
+  /* 폰 브라우저는 목소리 목록을 비워서 주는 일이 있습니다: 그래도 한국어로 읽어 보게 합니다 */
+  return tts?'claude':hasSS()?'default':'';
 }
-const deviceVoice=()=>{const e=engine();return e&&e!=='claude'?e:(sexOf()==='m'&&koVoices.find(v=>MALE_V.test(v.name))||koVoices[0]||{}).name;};
+const deviceVoice=()=>{const e=engine();return e&&e!=='claude'&&e.slice(0,3)!=='st:'?e:(sexOf()==='m'&&koVoices.find(v=>MALE_V.test(v.name))||koVoices[0]||{}).name;};
 /* 기기 음성의 높이·빠르기: 남자 환자에 남자 목소리면 그대로(1), 여자 목소리로 읽으면 0.9로 낮추고 55세 이상은 5% 느리게 */
 function devicePitch(name){
   if(sexOf()==='m')return MALE_V.test(name||'')?1:0.9;
@@ -2556,16 +2560,109 @@ function deviceRate(name){
   return speechRate()*(old?0.95:1);
 }
 const claudeVoice=()=>sexOf()==='m'?'rounded':'airy';
+/* ===== 고품질 목소리 (베타): Supertonic 3 공개 모델을 브라우저 안에서 실행 =====
+   claude.ai 아티팩트 안에서는 외부 파일을 불러올 수 없어 목록에 나오지 않습니다 (GitHub 주소·내려받은 파일에서만).
+   고른 사람만 모델(약 400MB)을 한 번 내려받고, 준비되기 전이나 오류가 나면 기기 음성으로 읽습니다.
+   모델: Supertone Inc., OpenRAIL-M 라이선스. 예제 코드(MIT)를 옮겨 적었습니다. */
+const ST={avail:!window.claude&&typeof WebAssembly==='object'&&typeof fetch==='function'&&(typeof AudioContext!=='undefined'||typeof webkitAudioContext!=='undefined'),
+  M:['M1','M2','M3','M4','M5'],F:['F1','F2','F3','F4','F5'],state:'idle',tts:null,styles:{},ctx:null,src:null,chain:Promise.resolve(),
+  ORT:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/',
+  HF:'https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/aafc6e32416a594460b32413efc49d7fe4ce6d46/',
+  files:[['onnx/duration_predictor.onnx',3.7],['onnx/text_encoder.onnx',36.4],['onnx/vector_estimator.onnx',257],['onnx/vocoder.onnx',101]]};
+function stNote(t){let el=$('#stStatus');if(!el){el=document.createElement('p');el.id='stStatus';el.setAttribute('role','status');el.style.cssText='margin:8px 0 0;font-size:.9rem;color:var(--muted);flex-basis:100%';const host=voiceSel.closest('.row')||voiceSel.parentNode;host.parentNode.insertBefore(el,host.nextSibling);}el.textContent=t;el.hidden=!t;}
+async function stFetch(path,onBytes){
+  const url=ST.HF+path;let cache=null,res=null;
+  try{cache=await caches.open('cpx-supertonic-3');res=await cache.match(url);}catch(e){}
+  if(!res){res=await fetch(url,{mode:'cors'});if(!res.ok)throw new Error('내려받기 실패 '+res.status);
+    if(cache){try{await cache.put(url,res.clone());}catch(e){}}}
+  if(!res.body||!onBytes)return new Uint8Array(await res.arrayBuffer());
+  const rd=res.body.getReader(),parts=[];let n=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;onBytes(value.length);}
+  const out=new Uint8Array(n);let o=0;for(const p of parts){out.set(p,o);o+=p.length;}return out;
+}
+const stJSON=async p=>JSON.parse(new TextDecoder().decode(await stFetch(p)));
+function stScript(){return new Promise((ok,no)=>{if(window.ort)return ok();const sc=document.createElement('script');sc.src=ST.ORT+'ort.webgpu.min.js';sc.onload=()=>ok();sc.onerror=()=>no(new Error('실행 라이브러리를 불러오지 못했습니다'));document.head.appendChild(sc);});}
+async function stLoad(){
+  if(!ST.avail||ST.state==='loading'||ST.state==='ready')return;
+  ST.state='loading';stNote('고품질 목소리 준비 중… (처음 한 번만 약 400MB를 내려받습니다. 그동안은 기기 음성으로 읽습니다.)');
+  try{
+    await stScript();ort.env.wasm.wasmPaths=ST.ORT;
+    const total=ST.files.reduce((a,f)=>a+f[1],0)*1048576;let got=0,last=0;
+    const bump=n=>{got+=n;const now=Date.now();if(now-last>400){last=now;stNote('고품질 목소리 내려받는 중… '+Math.min(99,Math.round(got/total*100))+'% (그동안은 기기 음성으로 읽습니다)');}};
+    const cfgs=await stJSON('onnx/tts.json'),indexer=await stJSON('onnx/unicode_indexer.json');
+    const bufs=[];for(const f of ST.files)bufs.push(await stFetch(f[0],bump));
+    stNote('고품질 목소리 모델을 여는 중…');
+    const open=async eps=>{const ss=[];for(const b of bufs)ss.push(await ort.InferenceSession.create(b,{executionProviders:eps,graphOptimizationLevel:'all'}));return ss;};
+    let ss,ep='webgpu';
+    try{if(!navigator.gpu)throw 0;ss=await open(['webgpu']);}catch(e){ep='wasm';ss=await open(['wasm']);}
+    ST.tts={cfgs,indexer,dp:ss[0],enc:ss[1],est:ss[2],voc:ss[3],sr:cfgs.ae.sample_rate,ep};
+    ST.state='ready';stNote('고품질 목소리 준비 완료 ('+(ep==='webgpu'?'그래픽 가속':'일반 모드, 대답이 조금 늦을 수 있어요')+'). 들어보기를 눌러 확인하세요.');
+  }catch(e){ST.state='error';stNote('고품질 목소리를 준비하지 못해 기기 음성으로 읽습니다. ('+((e&&e.message)||'알 수 없는 오류')+')');}
+}
+async function stStyle(k){
+  if(ST.styles[k])return ST.styles[k];
+  const j=await stJSON('voice_styles/'+k+'.json');
+  const mk=o=>new ort.Tensor('float32',Float32Array.from(o.data.flat(Infinity)),[1,o.dims[1],o.dims[2]]);
+  return ST.styles[k]={ttl:mk(j.style_ttl),dp:mk(j.style_dp)};
+}
+function stText(t){
+  t=String(t).normalize('NFKD').replace(/[–‑—]/g,'-').replace(/[_\[\]|\/#→←]/g,' ').replace(/[“”]/g,'"').replace(/[‘’´`]/g,"'").replace(/[♥☆♡©\\]/g,'')
+   .replace(/ ([,.!?;:'])/g,'$1').replace(/\s+/g,' ').trim();
+  if(!/[.!?;:,'")\]}…]$/.test(t))t+='.';
+  return '<ko>'+t+'</ko>';
+}
+async function stInfer(text,style,speed,steps){
+  const T=ST.tts,str=stText(text),ids=[];
+  for(let j=0;j<str.length;j++){const cp=str.codePointAt(j);ids.push(cp<T.indexer.length?T.indexer[cp]:-1);}
+  const L=ids.length,idT=new ort.Tensor('int64',BigInt64Array.from(ids.map(x=>BigInt(x))),[1,L]),tm=new ort.Tensor('float32',new Float32Array(L).fill(1),[1,1,L]);
+  const dur=(await T.dp.run({text_ids:idT,style_dp:style.dp,text_mask:tm})).duration.data[0]/speed;
+  const emb=(await T.enc.run({text_ids:idT,style_ttl:style.ttl,text_mask:tm})).text_emb;
+  const chunk=T.cfgs.ae.base_chunk_size*T.cfgs.ttl.chunk_compress_factor,wl=Math.floor(dur*T.sr),ll=Math.max(1,Math.floor((wl+chunk-1)/chunk)),ld=T.cfgs.ttl.latent_dim*T.cfgs.ttl.chunk_compress_factor;
+  let xt=new Float32Array(ld*ll);for(let i=0;i<xt.length;i++){const u1=Math.max(1e-4,Math.random()),u2=Math.random();xt[i]=Math.sqrt(-2*Math.log(u1))*Math.cos(2*Math.PI*u2);}
+  const lm=new ort.Tensor('float32',new Float32Array(ll).fill(1),[1,1,ll]),tot=new ort.Tensor('float32',Float32Array.of(steps),[1]);
+  for(let st=0;st<steps;st++){
+    const o=await T.est.run({noisy_latent:new ort.Tensor('float32',xt,[1,ld,ll]),text_emb:emb,style_ttl:style.ttl,latent_mask:lm,text_mask:tm,current_step:new ort.Tensor('float32',Float32Array.of(st),[1]),total_step:tot});
+    xt=Float32Array.from(o.denoised_latent.data);
+  }
+  const wav=(await T.voc.run({latent:new ort.Tensor('float32',xt,[1,ld,ll])})).wav_tts.data;
+  return Float32Array.from(wav).subarray(0,Math.min(wav.length,Math.max(1,wl)));
+}
+function stStop(){try{if(ST.src){ST.src.onended=null;ST.src.stop();}}catch(e){}ST.src=null;}
+function stPlay(pcm,seq){return new Promise(done=>{
+  try{ST.ctx=ST.ctx||new (window.AudioContext||window.webkitAudioContext)();if(ST.ctx.state==='suspended')ST.ctx.resume();
+    const b=ST.ctx.createBuffer(1,pcm.length,ST.tts.sr);b.getChannelData(0).set(pcm);
+    const s=ST.ctx.createBufferSource();s.buffer=b;s.connect(ST.ctx.destination);stStop();ST.src=s;
+    s.onended=()=>{if(ST.src===s)ST.src=null;done();};if(seq===speakSeq)setTalk(true);s.start();
+  }catch(e){done();}});}
+/* 문장 단위로 만들어 바로 재생 (첫 문장이 빨리 나오도록). 다른 말이 시작되면(seq가 바뀌면) 그만둡니다 */
+function saySt(text,k,seq,timed){
+  const dv=deviceVoice(),fall=()=>dv?sayDevice(text,dv,seq,timed):timed();
+  if(ST.state!=='ready'){if(ST.state==='idle')stLoad();return fall();}
+  try{stopClaude();hasSS()&&speechSynthesis.cancel();}catch(e){}
+  const parts=spoken(text).split(/(?<=[.!?…])\s+/).filter(x=>x.trim()),speed=Math.max(.85,Math.min(1.6,speechRate()));
+  ST.chain=ST.chain.catch(()=>{}).then(async()=>{
+    try{const style=await stStyle(k);
+      for(const p of parts){if(seq!==speakSeq)return;const pcm=await stInfer(p,style,speed,6);if(seq!==speakSeq)return;await stPlay(pcm,seq);}
+      if(seq===speakSeq)setTalk(false);
+    }catch(e){if(seq!==speakSeq)return;ST.state='error';stNote('고품질 목소리에 문제가 생겨 기기 음성으로 읽습니다. ('+((e&&e.message)||'오류')+')');fall();}
+  });
+}
 function stopClaude(){if(!claudeOn)return;claudeOn=false;try{Promise.resolve(tts&&tts.stop()).catch(()=>{});}catch(e){}}
 function sayDevice(text,name,seq,timed){
   try{
-    stopClaude();speechSynthesis.cancel();
-    const u=new SpeechSynthesisUtterance(spoken(text));u.lang='ko-KR';u.rate=deviceRate(name);u.pitch=devicePitch(name);
+    stopClaude();
+    /* 아이폰: cancel 바로 뒤의 speak는 소리가 안 나는 일이 있어, 말하는 중일 때만 끊고 조금 뒤에 말합니다. 말하는 동안 객체를 붙잡아 둡니다 */
+    let cut=false;try{cut=speechSynthesis.speaking||speechSynthesis.pending;}catch(e){}
+    if(cut)speechSynthesis.cancel();
+    try{if(speechSynthesis.paused)speechSynthesis.resume();}catch(e){}
+    const u=new SpeechSynthesisUtterance(spoken(text));window.__cpxUtt=u;u.lang='ko-KR';u.rate=deviceRate(name);u.pitch=devicePitch(name);
     const v=koVoices.find(x=>x.name===name);if(v)u.voice=v;
     u.onstart=()=>{if(seq===speakSeq)setTalk(true);};
     u.onend=()=>{if(seq===speakSeq)setTalk(false);};
     u.onerror=e=>{if(seq!==speakSeq||(e&&/interrupted|canceled/.test(e.error)))return;setTalk(false);warn('기기 음성도 재생되지 않아 글자로만 표시합니다.');};
-    setTalk(true);speechSynthesis.speak(u);talkTimer=setTimeout(()=>setTalk(false),12000);return;
+    setTalk(true);
+    if(cut)setTimeout(()=>{if(seq===speakSeq){try{speechSynthesis.speak(u);}catch(e){}}},120);else speechSynthesis.speak(u);
+    talkTimer=setTimeout(()=>setTalk(false),12000);return;
   }catch(e){}
   timed();
 }
@@ -2609,14 +2706,22 @@ function speak(text){
   if(S.muted)return timed();
   const eng=engine();
   if(eng==='claude')return void sayClaude(text,seq,timed);
+  if(eng.slice(0,3)==='st:')return void saySt(text,eng.slice(3),seq,timed);
   if(eng)return sayDevice(text,eng,seq,timed);
   timed();
 }
 function warn(msg){if(warned)return;warned=true;addLog('sys',msg);}
-function hush(){speakSeq++;claudeOn=false;try{tts&&Promise.resolve(tts.stop()).catch(()=>{});}catch(e){}try{hasSS()&&speechSynthesis.cancel();}catch(e){}clearTimeout(talkTimer);setTalk(false);}
-voiceSel.addEventListener('change',()=>{const sx=sexOf();VPREF[sx]=voiceSel.value;try{localStorage.setItem('cpx-voice-'+sx,VPREF[sx]);}catch(e){}});
+function hush(){speakSeq++;claudeOn=false;stStop();try{tts&&Promise.resolve(tts.stop()).catch(()=>{});}catch(e){}try{hasSS()&&speechSynthesis.cancel();}catch(e){}clearTimeout(talkTimer);setTalk(false);}
+voiceSel.addEventListener('change',()=>{const sx=sexOf();VPREF[sx]=voiceSel.value;try{localStorage.setItem('cpx-voice-'+sx,VPREF[sx]);}catch(e){}if(VPREF[sx].slice(0,3)==='st:'){if(ST.state==='error')ST.state='idle';stLoad();}else stNote('');});
 /* 들어보기: 지금 고른 목소리로 짧은 인사 (말풍선·기록에는 남기지 않음) */
-$('#btnVoiceTry').addEventListener('click',()=>{const seq=++speakSeq,text='안녕하세요, 잘 부탁드립니다.',timed=()=>{setTalk(true);clearTimeout(talkTimer);talkTimer=setTimeout(()=>setTalk(false),1600);};const eng=engine();if(eng==='claude')return void sayClaude(text,seq,timed);if(eng)return sayDevice(text,eng,seq,timed);timed();});
+$('#btnVoiceTry').addEventListener('click',()=>{const seq=++speakSeq,text='안녕하세요, 잘 부탁드립니다.',timed=()=>{setTalk(true);clearTimeout(talkTimer);talkTimer=setTimeout(()=>setTalk(false),1600);};const eng=engine();if(eng==='claude')return void sayClaude(text,seq,timed);if(eng.slice(0,3)==='st:')return void saySt(text,eng.slice(3),seq,timed);if(eng)return sayDevice(text,eng,seq,timed);timed();});
+if(ST.avail){fillVoices();if([VPREF.m,VPREF.f].some(v=>v&&v.slice(0,3)==='st:'))stLoad();}
+/* 폰(특히 아이폰)은 화면을 누른 순간에 한 번 소리를 내야 그 뒤의 음성이 나옵니다: 첫 누름에 소리 없는 한마디로 풀어 둡니다 */
+(function(){let done=false;const unlock=()=>{if(done)return;done=true;
+  try{if(hasSS()){const u=new SpeechSynthesisUtterance(' ');u.volume=0;u.lang='ko-KR';speechSynthesis.speak(u);}}catch(e){}
+  try{const AC=window.AudioContext||window.webkitAudioContext;if(AC&&ST.avail){ST.ctx=ST.ctx||new AC();if(ST.ctx.state==='suspended')ST.ctx.resume();}}catch(e){}
+  setTimeout(()=>{try{loadVoices();}catch(e){}},300);};
+  ['pointerdown','touchend','keydown','click'].forEach(t=>document.addEventListener(t,unlock,{capture:true,passive:true}));})();
 if(hasSS()){loadVoices();try{speechSynthesis.addEventListener('voiceschanged',loadVoices);}catch(e){}}
 
 /* ===== 대화 ===== */
