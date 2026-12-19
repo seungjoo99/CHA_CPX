@@ -103,7 +103,7 @@ select.btn{font:inherit;color:inherit;max-width:14rem;cursor:pointer}
 <p class="sub">12증례 가상 환자 연습</p>
 <p class="beta">현재는 베타테스트입니다<br>(12/19 경인시험 대비)</p><br>
 <button id="splashGo" type="button">시작하기</button>
-<p id="buildStamp" style="margin:14px 0 0;font-size:.85rem;font-weight:600;opacity:.75">버전 12/19 R18</p>
+<p id="buildStamp" style="margin:14px 0 0;font-size:.85rem;font-weight:600;opacity:.75">버전 12/19 R19</p>
 </div></div>
 <main>
 
@@ -271,7 +271,55 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .pestat{margin:6px 0 0;font-weight:600;font-size:.9rem;min-height:1.3em}
 .liststep{margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--bg);font-weight:600}
 </style>
-<section class="card" id="pe" hidden data-mode="tools">
+<style>
+/* 19차: 부위 먼저 진찰 */
+#pe[data-mode=parts] .toolwrap,#pe[data-mode=parts] #btnList,#pe[data-mode=parts] .chips,#pe[data-mode=parts] .figure .spot,#pe[data-mode=parts] #coach,#pe[data-mode=parts] #peEmpty{display:none!important}
+#pe[data-mode=parts] .figure{max-width:420px}
+.zone.part{width:auto;height:auto;min-height:40px;min-width:64px;overflow:visible;padding:0 8px;border-radius:12px;font-size:.88rem;font-weight:700;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;line-height:1.1}
+.zone.part small{font-size:.72rem;font-weight:600;color:var(--muted)}
+.zone.part.did{border-color:var(--good)} .zone.part.did small{color:var(--good)}
+.zone.part.open{background:var(--accent);color:var(--accent-ink)} .zone.part.open small{color:inherit}
+.pestep{display:grid;grid-template-columns:1fr auto;gap:6px 8px;align-items:center;margin:8px 0 0;font-weight:600;font-size:.9rem}
+.pestep .bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.pestep .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s linear}
+.pepanel{margin:10px 0 0;border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.pepanel h3{margin:2px 4px 4px;font-size:1rem}
+.perow{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;text-align:left;min-height:48px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.perow .ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.perow .nm small{display:block;font-weight:400;font-size:.78rem;color:var(--muted)}
+.perow .st{font-size:.8rem;color:var(--muted);white-space:nowrap}
+.perow.did{border-color:var(--good)} .perow.did .st{color:var(--good)}
+.perow.busy{border-color:var(--accent)} .perow.busy .st{color:var(--accent)}
+.perow.needpos{opacity:.62}
+.perow:focus-visible,.zone.part:focus-visible,#peStop:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+/* 도구가 지점에서 움직입니다 */
+#peAct .ico svg{transform-origin:50% 50%}
+#peAct[data-tool=pen] .ico svg{animation:tPen .9s ease-in-out infinite}
+#peAct[data-tool=steth] .ico svg{animation:tHop .7s ease-in-out infinite}
+#peAct[data-tool=hand] .ico svg,#peAct[data-tool=glove] .ico svg{animation:tPress .8s ease-in-out infinite}
+#peAct[data-tool=perc] .ico svg{animation:tTap .35s ease-in-out infinite}
+#peAct[data-tool=hammer] .ico svg{animation:tSwing .6s ease-in-out infinite;transform-origin:80% 80%}
+#peAct[data-tool=tongue] .ico svg,#peAct[data-tool=scope] .ico svg{animation:tIn 1.2s ease-in-out infinite}
+#peAct[data-tool=pin] .ico svg,#peAct[data-tool=swab] .ico svg{animation:tPoke .5s ease-in-out infinite}
+#peAct[data-tool=cuff] .ico svg{animation:tPump .8s ease-in-out infinite}
+#peAct[data-tool=doppler] .ico svg{animation:tSlide 1.4s ease-in-out infinite}
+#peAct[data-tool=tell] .ico svg{animation:tHop 1s ease-in-out infinite}
+#peAct[data-tool=pen]::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:radial-gradient(circle,rgba(255,236,150,.85),rgba(255,236,150,0) 70%);animation:tFlash .9s ease-in-out infinite;pointer-events:none}
+#peAct.paused .ico svg,#peAct.paused::after{animation-play-state:paused}
+#peAct{transition:left .3s ease,top .3s ease}
+@keyframes tPen{0%{transform:translateX(-10px) rotate(-20deg)}50%{transform:translateX(0) rotate(0)}100%{transform:translateX(-10px) rotate(-20deg)}}
+@keyframes tFlash{0%,100%{opacity:0}50%{opacity:1}}
+@keyframes tHop{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes tPress{0%,100%{transform:scale(1)}50%{transform:scale(.82) translateY(3px)}}
+@keyframes tTap{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
+@keyframes tSwing{0%,100%{transform:rotate(-25deg)}55%{transform:rotate(10deg)}}
+@keyframes tIn{0%,100%{transform:translateX(-8px)}50%{transform:translateX(2px)}}
+@keyframes tPoke{0%,100%{transform:translate(0,0)}50%{transform:translate(3px,3px)}}
+@keyframes tPump{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+@keyframes tSlide{0%,100%{transform:translateX(-6px)}50%{transform:translateX(6px)}}
+@media (prefers-reduced-motion: reduce){#peAct .ico svg,#peAct::after{animation:none!important}#peAct{transition:none}}
+</style>
+<section class="card" id="pe" hidden data-mode="parts">
   <div class="pehead">
     <h2>신체진찰</h2>
     <div class="peact2">
@@ -311,6 +359,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <p class="peempty" id="peEmpty" hidden role="status"></p>
     <div class="peact" id="peAct" hidden aria-hidden="true"><svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="var(--surface)" stroke="var(--line)" stroke-width="3"/><circle class="pr" cx="20" cy="20" r="18" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" transform="rotate(-90 20 20)" stroke-dasharray="113.1" stroke-dashoffset="113.1"/></svg><span class="ico"></span><span class="ct"></span></div>
   </div>
+  <div class="pestep" id="peStep" hidden role="status" aria-live="polite"><span class="t"></span><button type="button" class="btn" id="peStop">그만</button><div class="bar" aria-hidden="true"><i></i></div></div>
+  <div class="pepanel" id="pePanel" hidden></div>
   <div class="chips" role="group" aria-label="그림 밖 진찰 부위">
     <button class="spot" data-r="back">등</button>
     <button class="spot" data-r="pelvis">골반/DRE</button>
@@ -3125,6 +3175,7 @@ $('#btnList').addEventListener('click',()=>{S.pe.list=!S.pe.list;$('#mans').text
   peHint(S.pe.list?'목록 진찰: 부위를 고르고 진찰을 누르면 그 진찰의 모든 지점을 차례로 합니다 (시간은 도구 진찰과 같습니다).':PE_HINT);peShow();});
 $('#btnVS').addEventListener('click',peVitals);
 $('#coachX').addEventListener('click',()=>peCoach());
+$('#peStop').addEventListener('click',()=>peStop());
 /* ===== 소견 카드: 표준화 환자가 건네는 카드처럼 화면에 띄웁니다 (card:true 소견) ===== */
 let cardBack=null,cardNext=null;/* cardNext: 한 진찰에서 카드 두 장을 차례로 건넬 때 두 번째 카드 */
 const RASH_ART='<svg viewBox="0 0 240 110" role="img" aria-label="발진 그림: 왼팔과 오른쪽 다리에 검붉은 둥근 반이 하나씩. 점선은 500원 동전 크기"><circle cx="62" cy="48" r="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity=".6"/><circle cx="62" cy="48" r="22" fill="#7a2230"/><circle cx="178" cy="48" r="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity=".6"/><circle cx="178" cy="48" r="30" fill="#7a2230" opacity=".95"/><text x="62" y="100" text-anchor="middle" font-size="13" fill="currentColor">왼팔</text><text x="178" y="100" text-anchor="middle" font-size="13" fill="currentColor">오른쪽 다리</text></svg><p class="cardnote">점선 원: 500원 동전 크기</p>';
@@ -3624,7 +3675,7 @@ function orderCheck(m,z){
     const bad=RA_SIDE[s.site];if(bad){if(S.pe.site[s.site]===bad)S.orderBad.add('goodside');else S.done.add('goodside');}}
 }
 /* ===== 상태와 동작 대기열 ===== */
-function peInit(){S.pe={tool:'hand',mode:'look',rg:'full',view:'f',list:false,pts:{},q:[],act:null,site:{},chooser:null};}
+function peInit(){S.pe={tool:'hand',mode:'look',rg:'full',view:'f',list:false,pts:{},q:[],act:null,site:{},chooser:null,ui:'parts',part:null,wantRg:null,seq:null};}
 const ptDone=(m,k)=>!!(S.pe.pts[m]&&S.pe.pts[m].has(k));
 const ptCount=m=>S.pe.pts[m]?S.pe.pts[m].size:0;
 const rmOn=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -3651,6 +3702,7 @@ function taskName(t){
 function peStart(task){
   if(task.kind==='pose')task.from=S.pos;
   if(task.kind==='pt')orderCheck(task.m,ptZone(task.k));
+  if(task.kind==='pt'&&S.pe.ui==='parts'&&S.pe.wantRg&&S.pe.wantRg!=='full'&&S.pe.rg!==S.pe.wantRg){const sw=bodyParts(CASE.meta.look,CASE.meta.preg).sw;if(rgAvail(S.pe.wantRg,S.pos,sw)){S.pe.rg=S.pe.wantRg;S.pe.view=S.pe.rg==='back'?'b':'f';drawFigure();}}
   const ms=Math.round(taskSecs(task)*1000);beat();
   S.pe.act=Object.assign({},task,{total:ms,left:ms,last:Date.now(),shown:-1});
   if(task.kind==='hand')document.body.classList.add('rubbing');
@@ -3663,7 +3715,7 @@ function peTick(now){
   const a=S.pe&&S.pe.act;if(!a)return;
   if(!S.paused&&!S.cardOpen)a.left-=now-a.last;a.last=now;
   if(a.left<=0){S.pe.act=null;document.body.classList.remove('rubbing');peFinish(a);peRenderAct();
-    if(!S.pe.act&&S.pe.q.length&&!S.paused){const n=S.pe.q.shift();peStart(n);}else peRenderZones();return;}
+    if(!S.pe.act&&S.pe.q.length&&!S.paused){const n=S.pe.q.shift();peStart(n);}else{if(S.pe.ui==='parts'&&!S.pe.act&&!S.pe.q.length)peZoomBack();peRenderZones();}return;}
   peRenderAct();
   if(!S.pe.act.left||S.paused||S.cardOpen)return;
   if(typeof setTimeout==='function'&&!S.paused&&!S.cardOpen){clearTimeout(peStart.t);peStart.t=setTimeout(()=>{beat();peTick(Date.now());},a.left+20);}
@@ -3842,7 +3894,9 @@ function peRenderBar(){
 function peToolHint(){return S.pe.rg==='full'?peWhere():peWhere()+' (지금은 '+RG[S.pe.rg]+'만 크게 보고 있어요)';}
 /* 지금 도구로 할 수 있는 부위 버튼: 온몸 그림에서는 큰 부위(팔·다리)와, 40px로 겹치지 않는 부위는 그대로, 붐비는 곳은 묶음 버튼 */
 function peRenderZones(){
-  const box=$('#zones');if(!box)return;box.textContent='';
+  const box=$('#zones');if(!box)return;
+  if(S.pe&&S.pe.ui==='parts'){if(S.phase===1&&S.pe.rg==='full')peRenderParts();else{box.textContent='';box.dataset.sig='';}peRenderPanel();return;}
+  box.textContent='';
   if(!S.pe||S.pe.list||S.phase!==1)return;
   const pose=S.fig||'sit',sw=bodyParts(CASE.meta.look,CASE.meta.preg).sw,rg=S.pe.rg,vb=regionBox(rg,pose,sw);
   const view=rg==='back'||rg==='full'&&S.pe.view==='b'?'b':'f';
@@ -3880,7 +3934,8 @@ function peRenderZones(){
 }
 /* 진찰 중: 그 자리에 도구 그림과 진행 고리 (움직임 줄이기면 고리 없이 남은 초) */
 function peRenderAct(){
-  const el=$('#peAct');if(!el)return;const a=S.pe&&S.pe.act;
+  const el=$('#peAct');if(!el)return;const a=S.pe&&S.pe.act;peRenderStep();
+  if(el.classList){el.classList.toggle('paused',!!(S.paused||S.cardOpen));}el.dataset.tool=a&&a.kind==='pt'?SP[a.m].t:'';
   const hr=$('#handRub');if(hr){hr.hidden=!(a&&a.kind==='hand');if(a&&a.kind==='hand'){const s=Math.max(0,Math.ceil(a.left/1000));const t=$('#handRubT');if(t)t.textContent='손 비비는 중 '+s+'초';}}
   if(!a||a.kind!=='pt'||S.phase!==1||S.pe.list){el.hidden=!(a&&a.kind==='pose'&&S.phase===1);
     if(a&&a.kind==='pose'){el.style.left='50%';el.style.top='50%';el.dataset.kind='pose';const s=Math.max(0,Math.ceil(a.left/1000));el.querySelector('.ct').textContent=POS[a.p].ask.replace(/도록 안내하기$/,'는 중')+' '+s+'초';el.querySelector('.ico').innerHTML='';setRing(el,1-a.left/a.total);}
@@ -3896,10 +3951,10 @@ function peRenderAct(){
 function setRing(el,p){const c=el.querySelector('circle.pr');if(!c)return;const L=113.1;c.setAttribute('stroke-dasharray',L);c.setAttribute('stroke-dashoffset',(L*(1-Math.max(0,Math.min(1,p)))).toFixed(1));}
 /* 신체진찰 화면을 지금 상태대로 */
 function peShow(){
-  if(!S.pe)return;const pe=$('#pe');if(pe)pe.dataset.mode=S.pe.list?'list':'tools';
+  if(!S.pe)return;const pe=$('#pe');if(pe)pe.dataset.mode=S.pe.ui==='parts'?'parts':S.pe.list?'list':'tools';
   const lb=$('#btnList');if(lb){lb.setAttribute('aria-pressed',S.pe.list);}
   const sw=bodyParts(CASE.meta.look,CASE.meta.preg).sw;if(!rgAvail(S.pe.rg,S.pos,sw))S.pe.rg='full';
-  peRenderBar();drawFigure();peHint(peToolHint());
+  peRenderBar();drawFigure();peHint(S.pe.ui==='parts'?'진찰할 부위를 누르세요.':peToolHint());
   const co=$('#coach');if(co){let seen=peCoach.seen;try{seen=seen||sessionStorage.getItem('cpx-coach')==='1';}catch(e){}co.hidden=!!seen||S.pe.list;}
 }
 function peCoach(){peCoach.seen=true;try{sessionStorage.setItem('cpx-coach','1');}catch(e){}const co=$('#coach');if(co)co.hidden=true;}
@@ -3914,6 +3969,107 @@ function peVitals(){
   openCard('활력징후 (V/S)',vitalsText());
   if(CASE.items.some(i=>i.id==='pe_vs')&&!S.done.has('pe_vs')){S.done.add('pe_vs');addLog('sys','활력징후를 확인했습니다.');}
   if(!$('#result').hidden)renderResult();
+}
+/* ===== 19차: 부위 먼저 진찰 =====
+   그림 둘레의 큰 부위 버튼(눈·귀·코·입·얼굴·목·가슴·등·배·팔·손·다리·발·골반·피부·전신)을 누르면 그림 바로 아래에
+   그 부위에서 할 수 있는 진찰이 줄로 나옵니다. 줄을 누르면 그 진찰의 그 부위 지점을 차례로(오른쪽 → 왼쪽, 청진 지점 순서대로) 합니다.
+   도구를 먼저 고를 필요가 없고, 진찰 중에는 그 부위를 크게 보여 주며 도구 그림이 지점마다 움직입니다. 시간·채점·자세 규칙은 그대로입니다. */
+const PZ={eyeR:'eye',eyeL:'eye',lidR:'eye',lidL:'eye',earR:'ear',earL:'ear',nose:'nose',mouth:'mouth',
+ fhC:'face',frR:'face',frL:'face',maxR:'face',maxL:'face',tmR:'face',tmL:'face',
+ lnR:'neck',lnL:'neck',carR:'neck',carL:'neck',thy:'neck',occ:'neck',
+ chestC:'chest',aor:'chest',pul:'chest',tri:'chest',mit:'chest',luR:'chest',luL:'chest',llR:'chest',llL:'chest',
+ buR:'back',buL:'back',bmR:'back',bmL:'back',blR:'back',blL:'back',cvR:'back',cvL:'back',
+ abdC:'abd',RUQ:'abd',LUQ:'abd',RLQ:'abd',LLQ:'abd',gen:'pelvis',igR:'pelvis',igL:'pelvis',anus:'pelvis',
+ uaR:'armR',elR:'armR',wrR:'armR',uaL:'armL',elL:'armL',wrL:'armL',hdR:'hand',hdL:'hand',hands:'hand',
+ knR:'legR',shR:'legR',anR:'legR',knL:'legL',shL:'legL',anL:'legL',ftR:'foot',ftL:'foot',
+ lesA:'skin',lesB:'skin',whole:'skin',ftC:'body',floor:'body'};
+/* 지점의 부위가 진찰마다 다른 것: 눈 운동·시야·안구돌출은 눈, 얼굴 근육은 얼굴, 피부 진찰은 피부, 결절홍반은 다리 */
+const PM={t_ftn:'hand',t_eom:'eye',t_vf:'eye',t_exoph:'eye',t_fmot:'face',t_lesion:'skin',t_spalp:'skin',t_bulla:'skin',t_skinall:'skin',t_dermo:'skin',t_turgor:'armR'};
+const PARTS=[
+ ['eye','눈','L','head'],['ear','귀','L','head'],['nose','코','L','head'],['neck','목','L','neck'],['armR','오른팔','L','armR'],['hand','손','L','hands'],['legR','오른다리','L','legs'],['foot','발','L','legs'],['body','전신 (서기)','L','full'],
+ ['face','얼굴','R','head'],['mouth','입·목안','R','head'],['chest','가슴','R','chest'],['back','등','R','back'],['abd','배','R','abd'],['armL','왼팔','R','armL'],['pelvis','골반·DRE','R','pelvis'],['legL','왼다리','R','legs'],['skin','피부·병변','R','full']];
+const PART_NAME=Object.fromEntries(PARTS.map(p=>[p[0],p[1]]));
+const ptPart=(m,k)=>PM[m]||PZ[ptZone(k)]||'body';
+/* 이 증례에서 보여 줄 진찰: 관절 세부 진찰은 관절 증례에서만, 산과 진찰은 임신 증례에서만 */
+function caseMans(){const req=new Set(CASE.required||[]),joint=[...req].some(x=>/^t_j_/.test(x));
+  return Object.keys(SP).filter(m=>MAN[m]&&(!/^t_j_/.test(m)||joint)&&(!/^t_(leo|fhr)$/.test(m)||CASE.meta.preg));}
+const hasSkin=()=>(CASE.required||[]).some(x=>/^t_(lesion|skinall|spalp|dermo|bulla)$/.test(x));
+const partList=()=>PARTS.filter(p=>p[0]!=='skin'||hasSkin()).filter(p=>p[0]!=='pelvis'||true);
+const KR={insp:0,pen:1,scope:1,tongue:1,palp:2,mening:3,perc:4,ausc:5,str:6,sens:7,dtr:8,swab:2,task:9,romberg:9,tandem:9,cuff:10,dre:11,leo:3,doppler:6};
+const ABD_ORDER=['t_insp','t_ausc','t_renal','t_perc','t_palp','t_leo','t_fhr'];
+function partRows(part){
+  const ms=caseMans().filter(m=>ptsOf(m).some(k=>ptPart(m,k)===part));
+  const pos=m=>{if(part==='abd'){const i=ABD_ORDER.indexOf(m);if(i>=0)return i;}return 20+(KR[SP[m].k]??9);};
+  return ms.sort((a,b)=>pos(a)-pos(b)||(Object.keys(SP).indexOf(a)-Object.keys(SP).indexOf(b)));}
+const rowPts=(m,part)=>ptsOf(m).filter(k=>ptPart(m,k)===part);
+const sideOf=k=>{const z=ptZone(k);return /R$/.test(z)&&z!=='RUQ'&&z!=='RLQ'?'R':/L$/.test(z)&&z!=='LUQ'&&z!=='LLQ'?'L':null;};
+function rowState(m,part){const ks=rowPts(m,part),d=ks.filter(k=>ptDone(m,k)).length,busy=ks.some(k=>busyPt(m,k));
+  return {n:ks.length,d,busy,st:busy?'진행 중':d>=ks.length?'완료':d?d+'/'+ks.length:'안 함'};}
+function sideText(m,part){const ks=rowPts(m,part);const R=ks.filter(k=>sideOf(k)==='R'),L=ks.filter(k=>sideOf(k)==='L');if(!R.length||!L.length)return '';
+  const f=a=>a.every(k=>ptDone(m,k))?'✓':a.some(k=>ptDone(m,k))?'…':'–';return '오른쪽 '+f(R)+' 왼쪽 '+f(L);}
+/* 한 줄 = 그 부위에서 그 진찰의 남은 지점을 차례로 */
+function peRunPart(m,part){
+  if(S.paused)return;
+  const ks=rowPts(m,part).filter(k=>!ptDone(m,k)&&!busyPt(m,k));
+  if(!ks.length){peHint(PART_NAME[part]+' · '+MAN[m].label+': 이미 했습니다.');return;}
+  const goPos=nearPose(m,S.pos),pending=S.pe.q.filter(x=>x.kind==='pose').map(x=>x.p).pop()||(S.pe.act&&S.pe.act.kind==='pose'?S.pe.act.p:S.pos);
+  if(MAN[m].consent&&!S.done.has(m+'_c'))return peConsent(m,()=>peRunPart(m,part));
+  if(!posOK(m,pending))return peAskPos(goPos,MAN[m],()=>peRunPart(m,part));
+  $('#mans').textContent='';
+  const P=PARTS.find(p=>p[0]===part);S.pe.wantRg=P?P[3]:'full';S.pe.seq={m,part,ks:rowPts(m,part)};
+  ks.forEach(k=>peDo({kind:'pt',m,k}));
+  if(ks.length>1)peHint(MAN[m].label.replace(/\s*\(.*\)$/,'')+': '+ks.map(k=>ZN[ptZone(k)][1]===ZN[ptZone(k)][0]?ZN[ptZone(k)][0]:ZN[ptZone(k)][0].replace(/ \(.*\)$/,'')).join(' → '));
+  peRenderPanel();
+}
+/* 진행 중인 진찰 그만: 남은 지점은 지우고, 하던 지점은 인정하지 않습니다 (지난 시간은 그대로) */
+function peStop(){const a=S.pe.act;S.pe.q=S.pe.q.filter(x=>x.kind!=='pt');
+  if(a&&a.kind==='pt'){clearTimeout(peStart.t);S.pe.act=null;document.body.classList.remove('rubbing');peStatus(MAN[a.m].label+': 그만했습니다.');if(S.pe.q.length&&!S.paused)peStart(S.pe.q.shift());}
+  peZoomBack();peRenderAct();peRenderPanel();}
+function peZoomBack(){if(S.pe.rg!=='full'||S.pe.wantRg){S.pe.wantRg=null;S.pe.seq=null;S.pe.rg='full';S.pe.view='f';drawFigure();}}
+/* 그림 둘레 부위 버튼 + 이끔선 */
+function peRenderParts(){
+  const box=$('#zones');const pose=S.fig||'sit',sw=bodyParts(CASE.meta.look,CASE.meta.preg).sw;
+  const sig=[caseKey(),pose,S.pe.part,partList().map(p=>partRows(p[0]).map(m=>rowState(m,p[0]).d).join('.')).join('|')].join('/');
+  if(box.dataset.sig===sig&&box.children&&box.children.length){const ld=$('#leads');if(ld&&box.dataset.lp)ld.innerHTML=box.dataset.lp;return;}box.dataset.sig=sig;box.textContent='';
+  const DEF={eye:[143,57],ear:[124,62],nose:[150,66],face:[160,48],mouth:[150,78],neck:[150,100],chest:[160,140],back:[138,160],abd:[150,200],pelvis:[150,240],
+    armR:[100,170],armL:[200,170],hand:[95,250],legR:[128,320],legL:[172,320],foot:[130,405],skin:[200,260],body:[150,420]};
+  const anc=part=>{const zs=Object.keys(PZ).filter(z=>PZ[z]===part&&zoneView(z)==='f');for(const z of zs){const xy=zoneXY(z,pose,sw);if(xy)return xy;}return DEF[part];};
+  const L=partList().filter(p=>p[2]==='L'),R=partList().filter(p=>p[2]==='R');let path='';
+  for(const [col,X] of [[L,14],[R,86]])col.forEach((p,i)=>{const n=col.length,yp=6+i*(88/Math.max(1,n-1));
+    const rows=partRows(p[0]),done=rows.filter(m=>{const s=rowState(m,p[0]);return s.d>=s.n;}).length,some=rows.filter(m=>rowState(m,p[0]).d>0).length;
+    const b=document.createElement('button');b.type='button';b.className='zone part'+(S.pe.part===p[0]?' open':'')+(rows.length&&done===rows.length?' did':'');b.dataset.part=p[0];
+    b.style.left=X+'%';b.style.top=yp.toFixed(2)+'%';b.textContent=p[1];
+    if(some){const sm=document.createElement('small');sm.textContent=done===rows.length?'✓':some+'/'+rows.length;b.appendChild(sm);}
+    b.setAttribute('aria-expanded',S.pe.part===p[0]);b.setAttribute('aria-label',p[1]+': 진찰 '+rows.length+'가지'+(some?', '+some+'가지 함':''));
+    b.onclick=()=>{S.pe.part=S.pe.part===p[0]?null:p[0];peRenderParts();peRenderPanel()};
+    box.appendChild(b);
+    const a=anc(p[0]),bx=X*3+(X<50?38:-38),by=yp*4.4;path+='M'+bx.toFixed(1)+' '+by.toFixed(1)+'L'+a[0].toFixed(1)+' '+a[1].toFixed(1);});
+  const ld=$('#leads');box.dataset.lp='<path d="'+path+'"/>';if(ld)ld.innerHTML=box.dataset.lp;
+}
+function peRenderPanel(){
+  const pn=$('#pePanel');if(!pn)return;const part=S.pe&&S.pe.part;if(!part||S.phase!==1){pn.hidden=true;pn.dataset.sig='';return;}
+  const sig=[caseKey(),part,S.pos,partRows(part).map(m=>{const s=rowState(m,part);return s.d+(s.busy?'b':'')+sideText(m,part);}).join('|')].join('/');if(pn.dataset.sig===sig&&!pn.hidden)return;pn.dataset.sig=sig;
+  pn.hidden=false;pn.textContent='';const h=document.createElement('h3');h.textContent=PART_NAME[part];pn.appendChild(h);
+  const rows=partRows(part);
+  if(!rows.length){const p=document.createElement('p');p.className='hint';p.textContent='이 부위에서 할 진찰이 없습니다.';pn.appendChild(p);}
+  for(const m of rows){const s=SP[m],st=rowState(m,part),need=!posOK(m,S.pos)?nearPose(m,S.pos):null;
+    const b=document.createElement('button');b.type='button';b.className='perow'+(need?' needpos':'')+(st.d>=st.n?' did':'')+(st.busy?' busy':'');b.dataset.m=m;b.dataset.part=part;
+    const ic=document.createElement('span');ic.className='ic';ic.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+TOOL[s.t].icon+'</svg>';b.appendChild(ic);
+    const tx=document.createElement('span');tx.className='nm';tx.textContent=MAN[m].label;
+    const sub=[TOOL[s.t].name+(s.md&&TOOL[s.t].modes?'('+TOOL[s.t].modes.find(x=>x[0]===s.md)[1]+')':''),st.n>1?st.n+'곳':'',sideText(m,part),need?POS[need].ask.replace(/하기$/,'')+' 필요':''].filter(Boolean).join(' · ');
+    const sm=document.createElement('small');sm.textContent=sub;tx.appendChild(sm);b.appendChild(tx);
+    const sp=document.createElement('span');sp.className='st';sp.textContent=st.st;b.appendChild(sp);
+    b.setAttribute('aria-label',MAN[m].label+' · '+sub+' · '+st.st);
+    b.onclick=()=>peRunPart(m,part);pn.appendChild(b);}
+}
+/* 진찰 단계 글·진행 막대·그만 */
+function peRenderStep(){
+  const el=$('#peStep');if(!el)return;const a=S.pe&&S.pe.act;
+  if(!a||a.kind!=='pt'||S.phase!==1){el.hidden=true;return;}
+  el.hidden=false;const seq=S.pe.seq&&S.pe.seq.m===a.m?S.pe.seq.ks:rowPts(a.m,ptPart(a.m,a.k));const i=seq.indexOf(a.k)+1;
+  el.querySelector('.t').textContent=TOOL[SP[a.m].t].name+' · '+MAN[a.m].label.replace(/\s*\(.*\)$/,'')+(seq.length>1?' '+i+'/'+seq.length:'')+' · '+ZN[ptZone(a.k)][0].replace(/ \(.*\)$/,'');
+  const done=seq.filter(k=>ptDone(a.m,k)).length,frac=(done+(1-a.left/a.total))/Math.max(1,seq.length);
+  el.querySelector('.bar i').style.width=(Math.max(0,Math.min(1,frac))*100).toFixed(1)+'%';
 }
 /* ===== 증례 선택과 초기화 ===== */
 function applyCase(key){
