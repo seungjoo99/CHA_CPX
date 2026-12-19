@@ -103,7 +103,7 @@ select.btn{font:inherit;color:inherit;max-width:14rem;cursor:pointer}
 <p class="sub">12증례 가상 환자 연습</p>
 <p class="beta">현재는 베타테스트입니다</p><br>
 <button id="splashGo" type="button">시작하기</button>
-<p id="buildStamp" style="margin:14px 0 0;font-size:.85rem;font-weight:600;opacity:.75">버전 12/19 17:00</p>
+<p id="buildStamp" style="margin:14px 0 0;font-size:.85rem;font-weight:600;opacity:.75">버전 12/19 17:45</p>
 </div></div>
 <main>
 
@@ -2810,8 +2810,10 @@ function sayDevice(text,name,seq,timed){
     u.onstart=()=>{if(seq===speakSeq)setTalk(true);};
     u.onend=()=>{if(seq===speakSeq)setTalk(false);};
     u.onerror=e=>{if(seq!==speakSeq||(e&&/interrupted|canceled/.test(e.error)))return;setTalk(false);warn('기기 음성도 재생되지 않아 글자로만 표시합니다.');};
-    setTalk(true);
-    if(cut)setTimeout(()=>{if(seq===speakSeq){try{speechSynthesis.speak(u);}catch(e){}}},120);else speechSynthesis.speak(u);
+    setTalk(true);asType('playback');
+    /* 음성 인식이 방금 끝났으면 소리 통로가 바뀔 시간을 조금 줍니다 */
+    const wait=(recOn||Date.now()-recEnd<800)?450:cut?120:0;
+    if(wait)setTimeout(()=>{if(seq===speakSeq){try{asType('playback');speechSynthesis.speak(u);}catch(e){}}},wait);else speechSynthesis.speak(u);
     talkTimer=setTimeout(()=>setTalk(false),12000);return;
   }catch(e){}
   timed();
@@ -2868,6 +2870,7 @@ $('#btnVoiceTry').addEventListener('click',()=>{const seq=++speakSeq,text='안�
 if(ST.avail){fillVoices();if([VPREF.m,VPREF.f].some(v=>v&&v.slice(0,3)==='st:'))stLoad();}
 /* 폰(특히 아이폰)은 화면을 누른 순간에 한 번 소리를 내야 그 뒤의 음성이 나옵니다: 첫 누름에 소리 없는 한마디로 풀어 둡니다 */
 (function(){let done=false;const unlock=()=>{if(done)return;done=true;
+  asType('playback');
   try{if(hasSS()){const u=new SpeechSynthesisUtterance(' ');u.volume=0;u.lang='ko-KR';speechSynthesis.speak(u);}}catch(e){}
   try{const AC=window.AudioContext||window.webkitAudioContext;if(AC&&ST.avail){ST.ctx=ST.ctx||new AC();if(ST.ctx.state==='suspended')ST.ctx.resume();}}catch(e){}
   setTimeout(()=>{try{loadVoices();}catch(e){}},300);};
@@ -2993,6 +2996,10 @@ function wireDict(d){
   });
 }
 /* 파일로 내려받아 Chrome에서 직접 열 때처럼 받아쓰기 기능(dictation)이 없을 때만, 브라우저 음성 인식(SpeechRecognition)을 같은 모양으로 감싸 씁니다 */
+/* 아이폰: 음성 인식을 쓴 뒤에는 소리 출력이 막히거나 수화기 쪽으로 가서 환자 목소리가 안 들립니다.
+   말할 때는 '재생', 들을 때는 '재생+녹음'으로 소리 통로를 바꿔 줍니다 (지원하는 브라우저에서만). */
+const asType=t=>{try{if(navigator.audioSession&&navigator.audioSession.type!==t)navigator.audioSession.type=t;}catch(e){}};
+let recOn=false,recEnd=0;
 function makeWebDict(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
   const h={},told={};let rec=null,denied=false,stopDone=null,startCb=null,wantOn=false,began=0,fails=0;
@@ -3020,7 +3027,7 @@ function makeWebDict(){
       /* Chrome은 잠깐 조용하면 인식을 스스로 끝냅니다. 사용자가 끄기 전까지는 조용히 다시 켭니다 */
       if(!done&&wantOn&&!denied){fails=(Date.now()-began<1200)?fails+1:0;
         if(fails<3){try{began=Date.now();rec=make();rec.start();return;}catch(e){rec=null;}}}
-      wantOn=false;emit('idle',done?'stopped':'lost');if(done)done();};
+      wantOn=false;recOn=false;recEnd=Date.now();asType('playback');emit('idle',done?'stopped':'lost');if(done)done();};
     return r;
   }
   return {
@@ -3028,6 +3035,8 @@ function makeWebDict(){
       if(denied)return Promise.reject({code:'not_granted'});
       if(rec)return Promise.resolve();
       return new Promise((ok,bad)=>{startCb={ok,bad};wantOn=true;began=Date.now();fails=0;
+        try{hasSS()&&speechSynthesis.cancel();}catch(e){}
+        asType('play-and-record');recOn=true;
         try{rec=make();rec.start();}catch(e){rec=null;startCb=null;return bad({code:'start_failed'});}
         /* 3초 안에 시작 신호가 없으면 브라우저가 음성 인식을 돌리지 못하는 것입니다 */
         const r=rec;setTimeout(()=>{if(startCb&&rec===r){startCb=null;rec=null;wantOn=false;try{r.abort();}catch(e){}emit('idle','lost');bad({code:'no_start'});}},3000);});
